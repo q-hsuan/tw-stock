@@ -13,6 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="盤後沙盤">
 <style>
   :root {
+    --fs: 1;
     color-scheme: light;
     --bg: #fcfcfb; --card: #ffffff; --fg: #0b0b0b; --muted: #52514e; --faint: #8a8984;
     --line: #e4e3df; --head: #f3f2ef;
@@ -35,33 +36,44 @@
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { margin: 0; background: var(--bg); color: var(--fg);
-         font: 14.5px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
-  main { max-width: 1280px; margin: 0 auto; padding: 0 12px calc(28px + env(safe-area-inset-bottom)); }
+         font: calc(14.5px * var(--fs))/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  main { max-width: 1680px; margin: 0 auto; padding: 0 16px calc(28px + env(safe-area-inset-bottom)); }
+  @media (max-width: 600px) { main { padding: 0 8px calc(28px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 480px) { .hs { display: none; } }
   .n, .num { font-variant-numeric: tabular-nums; }
+  .fsz { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .fsz button { font: inherit; height: 32px; min-width: 34px; border: 0; background: var(--card); color: var(--fg); cursor: pointer; padding: 0 6px; }
+  .fsz button + button { border-left: 1px solid var(--line); }
+  .fsz .sm { font-size: 12px; } .fsz .lg { font-size: 16px; font-weight: 700; }
+  /* 字放大時，窄螢幕改成較少欄 */
+  @media (max-width: 600px) {
+    html.big .tiles { grid-template-columns: repeat(2, 1fr); }
+    html.big .sigs { grid-template-columns: 1fr; }
+  }
 
   /* ---------- 頂端：標題、日期、分頁 ---------- */
   .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(8px + env(safe-area-inset-top)); }
   .bar { display: flex; align-items: center; gap: 8px; }
-  h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 { font-size: calc(17px * var(--fs)); margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .nav { display: flex; align-items: center; gap: 4px; }
-  .nav button, .nav select { font: inherit; font-size: 14px; height: 34px; border: 1px solid var(--line);
+  .nav button, .nav select { font: inherit; font-size: calc(14px * var(--fs)); height: 34px; border: 1px solid var(--line);
          background: var(--card); color: var(--fg); border-radius: 8px; }
   .nav button { width: 34px; cursor: pointer; }
   .nav button:disabled { opacity: .35; cursor: default; }
   .nav select { padding: 0 6px; font-variant-numeric: tabular-nums; }
   .tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 8px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { flex: none; font: inherit; font-size: 14px; background: none; border: 0; color: var(--muted);
+  .tabs button { flex: none; font: inherit; font-size: calc(14px * var(--fs)); background: none; border: 0; color: var(--muted);
                  padding: 7px 12px 9px; cursor: pointer; border-bottom: 2.5px solid transparent; }
   .tabs button.on { color: var(--fg); font-weight: 700; border-bottom-color: var(--fg); }
 
   .pane { display: none; padding-top: 12px; }
   .pane.on { display: block; }
-  .dates { color: var(--faint); font-size: 12px; margin: 10px 0 0; }
+  .dates { color: var(--faint); font-size: calc(12px * var(--fs)); margin: 10px 0 0; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-  .card > h4 { margin: 0; padding: 9px 12px 0; font-size: 14px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
-  .card > h4 small { color: var(--faint); font-weight: 400; font-size: 12px; }
+  .card > h4 { margin: 0; padding: 9px 12px 0; font-size: calc(14px * var(--fs)); display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .card > h4 small { color: var(--faint); font-weight: 400; font-size: calc(12px * var(--fs)); }
   .cols { display: grid; gap: 10px; }
   @media (min-width: 760px) { .cols.c2 { grid-template-columns: 1fr 1fr; } .cols.c3 { grid-template-columns: 1fr 1fr; } }
   @media (min-width: 1100px) { .cols.c3 { grid-template-columns: 1fr 1fr 1fr; } }
@@ -70,41 +82,41 @@
   .hero { display: grid; gap: 10px; }
   @media (min-width: 900px) { .hero { grid-template-columns: minmax(320px, 1fr) 1.4fr; } }
   .headline { border: 1px solid var(--amber-line); background: var(--amber-bg); border-radius: 12px; padding: 10px 12px; }
-  .headline h2 { margin: 0 0 6px; font-size: 19px; color: var(--amber-fg); }
+  .headline h2 { margin: 0 0 6px; font-size: calc(19px * var(--fs)); color: var(--amber-fg); }
   .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-  .count { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 2px 9px; font-size: 13px; }
-  .count b { font-size: 15.5px; }
+  .count { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 2px 9px; font-size: calc(13px * var(--fs)); }
+  .count b { font-size: calc(15.5px * var(--fs)); }
   .count.hot { border-color: var(--lit); color: var(--lit); }
   .alert { color: var(--lit); font-weight: 700; }
-  .headline .sum { font-size: 13.5px; }
+  .headline .sum { font-size: calc(13.5px * var(--fs)); }
   .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   @media (min-width: 560px) and (max-width: 899px) { .tiles { grid-template-columns: repeat(6, 1fr); } }
   .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; min-width: 0; }
-  .tile .k { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tile .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .tile .d { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--faint); }
+  .tile .k { font-size: calc(12px * var(--fs)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .v { font-size: calc(17px * var(--fs)); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tile .d { font-size: calc(12px * var(--fs)); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--faint); }
 
   .scen { margin-top: 10px; }
-  .scen .card > h4 .tag { font-size: 12.5px; padding: 0 7px; border-radius: 999px; background: var(--head); color: var(--muted); font-weight: 600; }
+  .scen .card > h4 .tag { font-size: calc(12.5px * var(--fs)); padding: 0 7px; border-radius: 999px; background: var(--head); color: var(--muted); font-weight: 600; }
   .scen .card.hot { border-color: var(--lit); }
   .scen .card.hot > h4 .tag { background: var(--lit); color: #fff; }
   .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 10px 10px; }
   .sig { border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; cursor: pointer; min-width: 0; }
   .sig.on { background: var(--lit-bg); border-color: var(--lit); }
-  .sig .nm { font-size: 13px; font-weight: 700; display: flex; gap: 5px; align-items: center; }
+  .sig .nm { font-size: calc(13px * var(--fs)); font-weight: 700; display: flex; gap: 5px; align-items: center; }
   .sig .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--off-dot); }
   .sig.on .dot { background: var(--lit); border-color: var(--lit); }
   .sig.on .nm { color: var(--lit); }
-  .sig .cur { font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .sig .th { font-size: 11.5px; color: var(--faint); display: none; margin-top: 2px; }
+  .sig .cur { font-size: calc(13px * var(--fs)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .sig .th { font-size: calc(11.5px * var(--fs)); color: var(--faint); display: none; margin-top: 2px; }
   .sig.open .th { display: block; }
-  .hint { font-size: 11.5px; color: var(--faint); margin: 6px 2px 0; }
+  .hint { font-size: calc(11.5px * var(--fs)); color: var(--faint); margin: 6px 2px 0; }
 
   /* ---------- 鍵值表 ---------- */
   .kv { display: grid; grid-template-columns: minmax(6em, 32%) 1fr; }
   .kv > div { padding: 6px 12px; border-top: 1px solid var(--line); }
   .kv > div:nth-child(-n+2) { border-top: 0; }
-  .kv .k { color: var(--muted); font-size: 13px; background: var(--head); }
+  .kv .k { color: var(--muted); font-size: calc(13px * var(--fs)); background: var(--head); }
   .kv .v { font-variant-numeric: tabular-nums; }
   .kv .v span { display: inline-block; }
   .kv .v .sep { color: var(--faint); margin: 0 4px; }
@@ -112,7 +124,7 @@
   @media (max-width: 520px) {
     .kv { grid-template-columns: 1fr; }
     .kv > div { border-top: 0; }
-    .kv .k { padding: 6px 12px 0; background: none; font-size: 12px; border-top: 1px solid var(--line); }
+    .kv .k { padding: 6px 12px 0; background: none; font-size: calc(12px * var(--fs)); border-top: 1px solid var(--line); }
     .kv > div:first-child { border-top: 0; }
     .card > h4 + .kv > div:first-child { border-top: 0; }
     .kv .v { padding-top: 0; }
@@ -120,36 +132,36 @@
 
   /* ---------- 權值股 ---------- */
   .tbl { overflow: auto; -webkit-overflow-scrolling: touch; max-height: calc(100vh - 150px); }
-  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  table { width: 100%; border-collapse: collapse; font-size: calc(13.5px * var(--fs)); }
   th, td { padding: 6px 9px; border-top: 1px solid var(--line); white-space: nowrap; }
-  th { background: var(--head); color: var(--muted); font-weight: 600; font-size: 12.5px; text-align: right; cursor: pointer;
+  th { background: var(--head); color: var(--muted); font-weight: 600; font-size: calc(12.5px * var(--fs)); text-align: right; cursor: pointer;
        user-select: none; position: sticky; top: 0; z-index: 1; }
   th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
   th:first-child { background: var(--head); z-index: 2; }
   td.n { text-align: right; }
   th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
-  .code { color: var(--faint); font-size: 11.5px; margin-left: 4px; }
+  .code { color: var(--faint); font-size: calc(11.5px * var(--fs)); margin-left: 4px; }
   .up { color: var(--up); } .down { color: var(--down); }
 
   /* ---------- 圖表 ---------- */
   .chart { position: relative; padding: 6px 6px 2px; }
   .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .chart svg text { fill: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .legend { font-size: 12.5px; color: var(--muted); padding: 6px 12px 0; display: flex; gap: 14px; flex-wrap: wrap; }
+  .chart svg text { fill: var(--faint); font-size: calc(11px * var(--fs)); font-variant-numeric: tabular-nums; }
+  .legend { font-size: calc(12.5px * var(--fs)); color: var(--muted); padding: 6px 12px 0; display: flex; gap: 14px; flex-wrap: wrap; }
   .legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
-  .tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 12.5px;
+  .tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: calc(12.5px * var(--fs));
          padding: 4px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -110%); display: none;
          font-variant-numeric: tabular-nums; z-index: 2; }
 
   .strip { display: grid; gap: 3px; padding: 8px 12px 10px; overflow-x: auto; }
   .strip .row { display: flex; align-items: center; gap: 3px; }
-  .strip .lab { width: 4.6em; flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .strip .lab { width: 4.6em; flex: none; font-size: calc(12px * var(--fs)); color: var(--muted); white-space: nowrap; }
   .strip .c { flex: none; width: 15px; height: 20px; border-radius: 3px; background: var(--head); cursor: pointer; }
   .strip .c.sel { outline: 2px solid var(--fg); outline-offset: 1px; }
-  .strip .dl { flex: none; width: 15px; font-size: 9.5px; color: var(--faint); text-align: center; line-height: 1.2; }
+  .strip .dl { flex: none; width: 15px; font-size: calc(9.5px * var(--fs)); color: var(--faint); text-align: center; line-height: 1.2; }
 
-  .note { margin-top: 14px; font-size: 12px; color: var(--faint); }
-  .warn { margin-top: 8px; font-size: 12px; color: var(--amber-fg); }
+  .note { margin-top: 14px; font-size: calc(12px * var(--fs)); color: var(--faint); }
+  .warn { margin-top: 8px; font-size: calc(12px * var(--fs)); color: var(--amber-fg); }
   .empty { padding: 50px 0; text-align: center; color: var(--faint); }
 </style>
 </head>
@@ -157,7 +169,8 @@
 <main>
   <div class="top">
     <div class="bar">
-      <h1>台股盤後監視沙盤</h1>
+      <h1><span class="hs">台股</span>盤後<span class="hs">監視</span>沙盤</h1>
+      <div class="fsz" title="字體大小"><button class="sm" id="fsm" aria-label="字變小">A−</button><button class="lg" id="fsp" aria-label="字變大">A+</button></div>
       <div class="nav">
         <button id="prev" aria-label="前一天">‹</button>
         <select id="pick" aria-label="選擇日期"></select>
@@ -182,6 +195,15 @@ const minus = s => String(s ?? "—").replace(/(^|[\s（()）｜／，:：<≥�
 const TABS = [["ov", "總覽"], ["july", "七月對照"], ["chips", "籌碼・技術"], ["us", "美股"], ["w", "權值股"], ["trend", "歷史趨勢"]];
 let INDEX = [], CUR = null, DATA = null, wSort = { k: "from_peak", asc: true };
 let TAB = localStorage.getItem("tab") || "ov";
+const FS = [0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
+let fsI = Math.max(0, FS.indexOf(+localStorage.getItem("fs") || 1));
+function applyFs() {
+  document.documentElement.style.setProperty("--fs", FS[fsI]);
+  document.documentElement.classList.toggle("big", FS[fsI] >= 1.2);
+  localStorage.setItem("fs", FS[fsI]);
+  $("#fsm").disabled = fsI === 0; $("#fsp").disabled = fsI === FS.length - 1;
+}
+applyFs();
 if (!TABS.some(t => t[0] === TAB)) TAB = "ov";
 
 /* 文字值裡的「｜」拆成可換行的小段 */
@@ -409,6 +431,8 @@ async function show(date) {
 const step = dir => { const i = INDEX.findIndex(e => e.date === CUR) + dir; if (i >= 0 && i < INDEX.length) show(INDEX[i].date); };
 
 $("#prev").onclick = () => step(-1);
+$("#fsm").onclick = () => { if (fsI > 0) { fsI--; applyFs(); } };
+$("#fsp").onclick = () => { if (fsI < FS.length - 1) { fsI++; applyFs(); } };
 $("#next").onclick = () => step(1);
 $("#pick").onchange = e => show(e.target.value);
 document.addEventListener("click", e => {
