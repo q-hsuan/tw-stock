@@ -1,0 +1,38 @@
+# 台股盤後監視沙盤（網頁版）
+
+手機好讀、可以往回看歷史的台股盤後監視沙盤。
+網址：https://q-hsuan.github.io/tw-stock/
+
+資料自動從證交所、櫃買中心、期交所、Yahoo Finance 抓取並計算。
+
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `engine.py` | 抓資料＋算指標，輸出 `site/data/<日期>.json` |
+| `config.json` | 門檻與參數（費半前低、櫃買箱底、類比價位、權值股名單…） |
+| `backfill.py` | 補算歷史日期：`python backfill.py 2026-10-07` |
+| `site/` | 網站本體（`index.html` + 資料） |
+| `cache/` | 已抓過的歷史原始資料，避免重抓 |
+| `.github/workflows/update.yml` | GitHub 每天自動更新並發布網站 |
+
+## 自動更新時間（台灣時間）
+
+- 平日 21:50：台股盤後資料（融資約 21:00 才公布）
+- 隔天 07:00：重算前一個交易日，補上美股收盤
+
+GitHub 的排程常會晚 10～30 分鐘。
+
+## 改門檻
+
+改 `config.json` 後 push，或在 GitHub 網頁上直接編輯 `config.json`，下一次排程就會套用。
+歷史日期要用新門檻重算的話，在電腦上執行 `python backfill.py <起始日>` 再 push。
+
+## 本機預覽
+
+```
+python -m http.server 8765 --directory site
+```
+然後開 http://localhost:8765
+
+門檻是自訂觀察線，不是回測過的訊號，不構成投資建議。

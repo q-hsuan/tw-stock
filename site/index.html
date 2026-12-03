@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>台股盤後監視沙盤</title>
+<meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="盤後沙盤">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #fcfcfb; --card: #ffffff; --fg: #0b0b0b; --muted: #52514e; --faint: #8a8984;
+    --line: #e4e3df; --head: #f3f2ef;
+    --lit: #d03b3b; --lit-bg: #fdeeee; --off-dot: #b9b8b2;
+    --amber-bg: #fff6e0; --amber-line: #e3b04b; --amber-fg: #7a5000;
+    --series-1: #2a78d6; --ref: #9a9993;
+    --up: #d03b3b; --down: #13864a;   /* 台股慣例：紅漲綠跌 */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #1a1a19; --card: #222221; --fg: #f0efec; --muted: #c3c2b7; --faint: #8f8e87;
+      --line: #34342f; --head: #2a2a28;
+      --lit: #f07070; --lit-bg: #3a2222; --off-dot: #5c5b55;
+      --amber-bg: #2c2414; --amber-line: #8a6a2a; --amber-fg: #f5c46b;
+      --series-1: #3987e5; --ref: #7d7c76;
+      --up: #f07070; --down: #3fbf7a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 14.5px/1.5 "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 0 12px calc(28px + env(safe-area-inset-bottom)); }
+  .n, .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- 頂端：標題、日期、分頁 ---------- */
+  .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(8px + env(safe-area-inset-top)); }
+  .bar { display: flex; align-items: center; gap: 8px; }
+  h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav { display: flex; align-items: center; gap: 4px; }
+  .nav button, .nav select { font: inherit; font-size: 14px; height: 34px; border: 1px solid var(--line);
+         background: var(--card); color: var(--fg); border-radius: 8px; }
+  .nav button { width: 34px; cursor: pointer; }
+  .nav button:disabled { opacity: .35; cursor: default; }
+  .nav select { padding: 0 6px; font-variant-numeric: tabular-nums; }
+  .tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 8px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; font: inherit; font-size: 14px; background: none; border: 0; color: var(--muted);
+                 padding: 7px 12px 9px; cursor: pointer; border-bottom: 2.5px solid transparent; }
+  .tabs button.on { color: var(--fg); font-weight: 700; border-bottom-color: var(--fg); }
+
+  .pane { display: none; padding-top: 12px; }
+  .pane.on { display: block; }
+  .dates { color: var(--faint); font-size: 12px; margin: 10px 0 0; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card > h4 { margin: 0; padding: 9px 12px 0; font-size: 14px; display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .card > h4 small { color: var(--faint); font-weight: 400; font-size: 12px; }
+  .cols { display: grid; gap: 10px; }
+  @media (min-width: 760px) { .cols.c2 { grid-template-columns: 1fr 1fr; } .cols.c3 { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1100px) { .cols.c3 { grid-template-columns: 1fr 1fr 1fr; } }
+
+  /* ---------- 總覽 ---------- */
+  .hero { display: grid; gap: 10px; }
+  @media (min-width: 900px) { .hero { grid-template-columns: minmax(320px, 1fr) 1.4fr; } }
+  .headline { border: 1px solid var(--amber-line); background: var(--amber-bg); border-radius: 12px; padding: 10px 12px; }
+  .headline h2 { margin: 0 0 6px; font-size: 19px; color: var(--amber-fg); }
+  .counts { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .count { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 2px 9px; font-size: 13px; }
+  .count b { font-size: 15.5px; }
+  .count.hot { border-color: var(--lit); color: var(--lit); }
+  .alert { color: var(--lit); font-weight: 700; }
+  .headline .sum { font-size: 13.5px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  @media (min-width: 560px) and (max-width: 899px) { .tiles { grid-template-columns: repeat(6, 1fr); } }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 7px 9px; min-width: 0; }
+  .tile .k { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tile .d { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--faint); }
+
+  .scen { margin-top: 10px; }
+  .scen .card > h4 .tag { font-size: 12.5px; padding: 0 7px; border-radius: 999px; background: var(--head); color: var(--muted); font-weight: 600; }
+  .scen .card.hot { border-color: var(--lit); }
+  .scen .card.hot > h4 .tag { background: var(--lit); color: #fff; }
+  .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 10px 10px; }
+  .sig { border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; cursor: pointer; min-width: 0; }
+  .sig.on { background: var(--lit-bg); border-color: var(--lit); }
+  .sig .nm { font-size: 13px; font-weight: 700; display: flex; gap: 5px; align-items: center; }
+  .sig .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--off-dot); }
+  .sig.on .dot { background: var(--lit); border-color: var(--lit); }
+  .sig.on .nm { color: var(--lit); }
+  .sig .cur { font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .sig .th { font-size: 11.5px; color: var(--faint); display: none; margin-top: 2px; }
+  .sig.open .th { display: block; }
+  .hint { font-size: 11.5px; color: var(--faint); margin: 6px 2px 0; }
+
+  /* ---------- 鍵值表 ---------- */
+  .kv { display: grid; grid-template-columns: minmax(6em, 32%) 1fr; }
+  .kv > div { padding: 6px 12px; border-top: 1px solid var(--line); }
+  .kv > div:nth-child(-n+2) { border-top: 0; }
+  .kv .k { color: var(--muted); font-size: 13px; background: var(--head); }
+  .kv .v { font-variant-numeric: tabular-nums; }
+  .kv .v span { display: inline-block; }
+  .kv .v .sep { color: var(--faint); margin: 0 4px; }
+  .card > h4 + .kv { margin-top: 8px; border-top: 1px solid var(--line); }
+  @media (max-width: 520px) {
+    .kv { grid-template-columns: 1fr; }
+    .kv > div { border-top: 0; }
+    .kv .k { padding: 6px 12px 0; background: none; font-size: 12px; border-top: 1px solid var(--line); }
+    .kv > div:first-child { border-top: 0; }
+    .card > h4 + .kv > div:first-child { border-top: 0; }
+    .kv .v { padding-top: 0; }
+  }
+
+  /* ---------- 權值股 ---------- */
+  .tbl { overflow: auto; -webkit-overflow-scrolling: touch; max-height: calc(100vh - 150px); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 6px 9px; border-top: 1px solid var(--line); white-space: nowrap; }
+  th { background: var(--head); color: var(--muted); font-weight: 600; font-size: 12.5px; text-align: right; cursor: pointer;
+       user-select: none; position: sticky; top: 0; z-index: 1; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
+  th:first-child { background: var(--head); z-index: 2; }
+  td.n { text-align: right; }
+  th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
+  .code { color: var(--faint); font-size: 11.5px; margin-left: 4px; }
+  .up { color: var(--up); } .down { color: var(--down); }
+
+  /* ---------- 圖表 ---------- */
+  .chart { position: relative; padding: 6px 6px 2px; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart svg text { fill: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .legend { font-size: 12.5px; color: var(--muted); padding: 6px 12px 0; display: flex; gap: 14px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  .tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 12.5px;
+         padding: 4px 8px; border-radius: 6px; white-space: nowrap; transform: translate(-50%, -110%); display: none;
+         font-variant-numeric: tabular-nums; z-index: 2; }
+
+  .strip { display: grid; gap: 3px; padding: 8px 12px 10px; overflow-x: auto; }
+  .strip .row { display: flex; align-items: center; gap: 3px; }
+  .strip .lab { width: 4.6em; flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .strip .c { flex: none; width: 15px; height: 20px; border-radius: 3px; background: var(--head); cursor: pointer; }
+  .strip .c.sel { outline: 2px solid var(--fg); outline-offset: 1px; }
+  .strip .dl { flex: none; width: 15px; font-size: 9.5px; color: var(--faint); text-align: center; line-height: 1.2; }
+
+  .note { margin-top: 14px; font-size: 12px; color: var(--faint); }
+  .warn { margin-top: 8px; font-size: 12px; color: var(--amber-fg); }
+  .empty { padding: 50px 0; text-align: center; color: var(--faint); }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div class="bar">
+      <h1>台股盤後監視沙盤</h1>
+      <div class="nav">
+        <button id="prev" aria-label="前一天">‹</button>
+        <select id="pick" aria-label="選擇日期"></select>
+        <button id="next" aria-label="後一天">›</button>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </div>
+  <div id="app"><div class="empty">載入中…</div></div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "—").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct = (x, d = 1) => x == null ? "—" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(d) + "%";
+const num = (x, d = 0, sign) => x == null ? "—" : (sign && x > 0 ? "+" : x < 0 ? "−" : "") +
+  Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const tone = x => x == null || x === 0 ? "" : x > 0 ? "up" : "down";
+const md = iso => iso ? iso.slice(5).replace("-", "/") : "—";
+const minus = s => String(s ?? "—").replace(/(^|[\s（()）｜／，:：<≥≤>])-(?=\d)/g, "$1−");
+
+const TABS = [["ov", "總覽"], ["july", "七月對照"], ["chips", "籌碼・技術"], ["us", "美股"], ["w", "權值股"], ["trend", "歷史趨勢"]];
+let INDEX = [], CUR = null, DATA = null, wSort = { k: "from_peak", asc: true };
+let TAB = localStorage.getItem("tab") || "ov";
+if (!TABS.some(t => t[0] === TAB)) TAB = "ov";
+
+/* 文字值裡的「｜」拆成可換行的小段 */
+const val = v => minus(v).split("｜").map(esc).map(s => `<span>${s}</span>`).join('<span class="sep">｜</span>');
+const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${val(v)}</div>`).join("")}</div>`;
+const box = (title, sub, body) => `<div class="card"><h4>${title}${sub ? `<small>${sub}</small>` : ""}</h4>${body}</div>`;
+
+/* ---------- 總覽 ---------- */
+function tiles() {
+  const i = INDEX.findIndex(e => e.date === CUR);
+  // 前一筆資料若離太遠（中間有缺資料），就不算日變化
+  const gap = i > 0 ? (new Date(INDEX[i].date) - new Date(INDEX[i - 1].date)) / 864e5 : 99;
+  const m = INDEX[i]?.metrics || {}, p = gap <= 5 ? INDEX[i - 1]?.metrics || {} : {};
+  const d = (a, b) => a != null && b != null ? a - b : null;
+  const t = (k, v, delta) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d ${delta[1] ?? ""}">${delta[0]}</div></div>`;
+  const chg = (a, b, f) => { const x = d(a, b); return [x == null ? "前日 —" : f(x), tone(x)]; };
+  return `<div class="tiles">
+    ${t("加權", num(m.taiex), chg(m.taiex, p.taiex, x => pct(x / p.taiex * 100, 2)))}
+    ${t("距高點", pct(m.dd), chg(m.dd, p.dd, x => (x > 0 ? "+" : "−") + Math.abs(x).toFixed(1) + " 點")).replace(/>前日 —</, `>自 ${md(DATA.path.peak_day)} 高點<`)}
+    ${t("融資餘額", num(m.margin_yi) + "<small> 億</small>", chg(m.margin_yi, p.margin_yi, x => num(x, 0, true) + " 億"))}
+    ${t("外資現貨", num(m.foreign_yi, 0, true) + "<small> 億</small>", ["今日買賣超", tone(m.foreign_yi)])}
+    ${t("外資期貨淨OI", num(m.futures_oi), chg(m.futures_oi, p.futures_oi, x => num(x, 0, true) + " 口"))}
+    ${t("費半", num(m.sox), chg(m.sox, p.sox, x => pct(x / p.sox * 100, 2)))}
+  </div>`;
+}
+function scenarioCard(s, hot) {
+  const n = s.rows.filter(r => r.lit).length;
+  return `<div class="card ${hot ? "hot" : ""}"><h4>情境 ${s.key}｜${esc(s.title)}<span class="tag">亮 ${n}/${s.rows.length}</span></h4>
+    <div class="sigs">${s.rows.map(r => `<div class="sig ${r.lit ? "on" : ""}">
+        <div class="nm"><span class="dot" aria-hidden="true"></span>${esc(r.name)}<span class="sr" style="position:absolute;left:-9999px">${r.lit ? "亮" : "未亮"}</span></div>
+        <div class="cur">${esc(minus(r.current))}</div>
+        <div class="th">條件：${esc(minus(r.threshold))}</div></div>`).join("")}</div></div>`;
+}
+function paneOverview(d) {
+  const h = d.headline, c = h.counts;
+  const cnt = (k, lab) => `<span class="count ${h.key === k ? "hot" : ""}">${k} ${lab} <b>${c[k][0]}</b>/${c[k][1]}</span>`;
+  return `<div class="hero">
+      <section class="headline">
+        <h2>${h.key === "?" ? "" : "情境 " + h.key + "："}${esc(h.title)}</h2>
+        <div class="counts">${cnt("A", "去槓桿")}${cnt("B", "震盪")}${cnt("C", "收復")}${h.alert ? `<span class="alert">${esc(h.alert)}</span>` : ""}</div>
+        <div class="sum num">${esc(minus(h.summary))}</div>
+      </section>
+      ${tiles()}
+    </div>
+    <div class="cols c3 scen">${d.scenarios.map(s => scenarioCard(s, s.key === h.key)).join("")}</div>
+    <p class="hint">紅色＝條件成立（亮）。點任一格可看門檻。A 亮 ≥4 啟動、≥2 警戒；C 亮 ≥3 收復；B 亮 ≥3 震盪。</p>
+    <p class="dates">資料日期：${esc(d.data_dates)}　計算時間 ${esc(d.generated_at)}</p>
+    ${d.warnings?.length ? `<div class="warn">⚠ ${d.warnings.map(esc).join("<br>⚠ ")}</div>` : ""}`;
+}
+
+/* ---------- 折線圖（單一 y 軸、hover/觸控十字線） ---------- */
+function lineChart({ series, xLabels, yFmt, height = 200, zero = false, xTick, width }) {
+  const id = "c" + Math.random().toString(36).slice(2, 8);
+  const W = Math.max(280, Math.min(640, width || 640)), H = Math.round(height * (W < 500 ? 0.85 : 1)),
+        L = 46, R = 12, T = 12, B = 24;
+  const n = Math.max(...series.map(s => s.data.length));
+  const ys = series.flatMap(s => s.data.filter(v => v != null));
+  if (!ys.length) return `<div class="chart"><div class="empty">尚無資料</div></div>`;
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.05 || 1; lo -= pad; hi += pad;
+  const step = niceStep((hi - lo) / 4);
+  const x = i => L + (n <= 1 ? 0 : i / (n - 1) * (W - L - R));
+  const y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let g = "";
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" ${Math.abs(v) < step / 1e6 ? "" : 'stroke-dasharray="2 4"'}/>
+          <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${yFmt(v, true)}</text>`;
+  const every = xTick || Math.max(1, Math.ceil(n / (W < 500 ? 4 : 6)));
+  for (let i = 0; i < n; i += every) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(xLabels[i]).replace(/^第 (\d+) 日$/, "$1")}</text>`;
+  const lines = series.map(s => {
+    const segs = []; let cur = [];
+    s.data.forEach((v, i) => { if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); });
+    if (cur.length) segs.push(cur);
+    const lastI = s.data.map((v, i) => v == null ? -1 : i).filter(i => i >= 0).pop();
+    return segs.filter(p => p.length > 1).map(p => `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${p.join(" ")}"/>`).join("") +
+      (lastI != null ? `<circle cx="${x(lastI)}" cy="${y(s.data[lastI])}" r="4" fill="${s.color}" stroke="var(--card)" stroke-width="2"/>` : "");
+  }).join("");
+  setTimeout(() => hover(id, { n, x, y, W, series, xLabels, yFmt, T, H }));
+  return `<div class="chart" id="${id}"><svg viewBox="0 0 ${W} ${H}" role="img">${g}${lines}
+    <line class="xh" y1="${T}" y2="${H - B}" stroke="var(--faint)" stroke-width="1" style="display:none"/>
+    ${series.map((s, k) => `<circle class="hd hd${k}" r="4.5" fill="${s.color}" stroke="var(--card)" stroke-width="2" style="display:none"/>`).join("")}
+    <rect x="0" y="0" width="${W}" height="${H}" fill="transparent"/></svg><div class="tip"></div></div>`;
+}
+function niceStep(raw) {
+  const p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+function hover(id, c) {
+  const el = document.getElementById(id); if (!el) return;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = svg.querySelector(".xh");
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), pt = ev.touches ? ev.touches[0] : ev;
+    const sx = (pt.clientX - r.left) / r.width * c.W;
+    let i = 0, best = 1e9;
+    for (let k = 0; k < c.n; k++) { const dd = Math.abs(c.x(k) - sx); if (dd < best) { best = dd; i = k; } }
+    xh.setAttribute("x1", c.x(i)); xh.setAttribute("x2", c.x(i)); xh.style.display = "";
+    const parts = [];
+    c.series.forEach((s, k) => {
+      const v = s.data[i], dot = svg.querySelector(".hd" + k);
+      if (v == null) { dot.style.display = "none"; return; }
+      dot.setAttribute("cx", c.x(i)); dot.setAttribute("cy", c.y(v)); dot.style.display = "";
+      parts.push((c.series.length > 1 ? s.name + " " : "") + c.yFmt(v));
+    });
+    tip.innerHTML = `<b>${esc(c.xLabels[i])}</b>　${parts.map(esc).join("　")}`;
+    tip.style.display = "block";
+    const left = c.x(i) / c.W * r.width + 6;
+    tip.style.left = Math.min(Math.max(left, tip.offsetWidth / 2 + 4), r.width - tip.offsetWidth / 2 + 2) + "px";
+    tip.style.top = (c.T / c.H * r.height + 6) + "px";
+  };
+  const out = () => { tip.style.display = "none"; xh.style.display = "none"; svg.querySelectorAll(".hd").forEach(dt => dt.style.display = "none"); };
+  svg.addEventListener("mousemove", move); svg.addEventListener("mouseleave", out);
+  svg.addEventListener("touchstart", move, { passive: true }); svg.addEventListener("touchmove", move, { passive: true });
+  svg.addEventListener("touchend", () => setTimeout(out, 1500));
+}
+const colW = cols => {  // 依目前版面估算一欄的寬度，圖表字才不會被縮小
+  const w = ($("main").clientWidth || 640) - 24;
+  return cols > 1 && w >= 760 ? (w - 10 * (cols - 1)) / (w >= 1100 ? cols : 2) - 14 : w - 14;
+};
+
+/* ---------- 七月對照 ---------- */
+function paneJuly(d) {
+  const p = d.path, n = Math.max(p.current.length, p.july.length);
+  const get = (arr, i) => (arr.find(e => e[0] === i) || [])[1] ?? null;
+  const xs = [...Array(n).keys()];
+  const chart = `<div class="card"><h4>路徑對照<small>峰後第幾個交易日 vs 距高點跌幅</small></h4>
+    <div class="legend"><span><i style="background:var(--series-1)"></i>本波（高點 ${md(p.peak_day)}）</span>
+      <span><i style="background:var(--ref)"></i>七月（高點 ${md(p.july_peak_day)}）</span></div>
+    ${lineChart({ series: [
+        { name: "本波", color: "var(--series-1)", data: xs.map(i => get(p.current, i)) },
+        { name: "七月", color: "var(--ref)", data: xs.map(i => get(p.july, i)) }],
+      xLabels: xs.map(i => "第 " + i + " 日"), yFmt: (v, axis) => axis ? Math.round(v) + "%" : pct(v), zero: true,
+      height: 230, xTick: 10, width: colW(2) })}</div>`;
+  return `<div class="cols c2">
+      <div class="cols">${box("七月同天數對照", `峰後第 ${d.july.day} 日`, kv(d.july.rows))}${box("歷史類比價位", "", kv(d.july.levels))}</div>
+      ${chart}</div>`;
+}
+
+/* ---------- 權值股 ---------- */
+function weights(ws) {
+  const cols = [["name", "名稱"], ["today", "今日"], ["from_peak", "自高點"], ["vs_ma100", "距MA100"], ["foreign5", "外資5日(張)"]];
+  const rows = [...ws].sort((a, b) => {
+    const k = wSort.k;
+    if (k === "name") return a.name.localeCompare(b.name, "zh-Hant") * (wSort.asc ? 1 : -1);
+    return ((a[k] ?? -1e18) - (b[k] ?? -1e18)) * (wSort.asc ? 1 : -1);
+  });
+  return `<div class="card tbl"><table><thead><tr>${cols.map(([k, t]) =>
+      `<th data-k="${k}" class="${wSort.k === k ? "sorted" + (wSort.asc ? " asc" : "") : ""}">${t}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(w => `<tr><td>${esc(w.name)}<span class="code">${w.code}</span></td>
+      <td class="n ${tone(w.today)}">${pct(w.today)}</td><td class="n ${tone(w.from_peak)}">${pct(w.from_peak)}</td>
+      <td class="n ${tone(w.vs_ma100)}">${pct(w.vs_ma100)}</td><td class="n ${tone(w.foreign5)}">${num(w.foreign5, 0, true)}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+
+/* ---------- 歷史趨勢 ---------- */
+function strip() {
+  const shade = (k, n, tot) => {
+    if (!n) return "var(--head)";
+    const a = 0.25 + 0.75 * n / tot;
+    const base = k === "A" ? "208,59,59" : k === "B" ? "227,176,75" : "42,120,214";
+    return `rgba(${base},${a.toFixed(2)})`;
+  };
+  const rows = ["A", "B", "C"].map(k => `<div class="row"><span class="lab">${k} ${{A:"去槓桿",B:"震盪",C:"收復"}[k]}</span>${INDEX.map(e => {
+      const [n, t] = e.counts[k];
+      return `<span class="c ${e.date === CUR ? "sel" : ""}" data-d="${e.date}" title="${md(e.date)} ${k} 亮 ${n}/${t}" style="background:${shade(k, n, t)}"></span>`;
+    }).join("")}</div>`).join("");
+  const labels = `<div class="row"><span class="lab"></span>${INDEX.map((e, i) =>
+      `<span class="dl">${i % 5 === 0 ? md(e.date).replace("/", "<br>") : ""}</span>`).join("")}</div>`;
+  return box("每日亮燈數", "顏色越深＝亮越多；點一格跳到那天", `<div class="strip">${rows}${labels}</div>`);
+}
+function paneTrend() {
+  if (INDEX.length < 2) return `<div class="card"><div class="empty">累積兩天以上資料後會顯示趨勢</div></div>`;
+  const xl = INDEX.map(e => md(e.date)), m = k => INDEX.map(e => e.metrics?.[k] ?? null), w = colW(3);
+  const mini = (title, sub, data, fmt, zero) => box(title, sub,
+    lineChart({ series: [{ name: title, color: "var(--series-1)", data }], xLabels: xl, yFmt: fmt, height: 170, zero, width: w }));
+  return strip() + `<div class="cols c3" style="margin-top:10px">
+    ${mini("加權指數", "收盤", m("taiex"), v => num(v))}
+    ${mini("距高點", "%", m("dd"), (v, a) => a ? Math.round(v) + "%" : pct(v), true)}
+    ${mini("融資餘額", "億元", m("margin_yi"), v => num(v))}
+    ${mini("外資台指期淨未平倉", "口", m("futures_oi"), (v, a) => a ? num(v / 1000) + "k" : num(v) + " 口", true)}
+    ${mini("外資現貨買賣超", "億元／日", m("foreign_yi"), v => num(v, 0, true), true)}
+    ${mini("費半", "收盤", m("sox"), v => num(v))}
+  </div>`;
+}
+
+/* ---------- 組合 ---------- */
+function render(d) {
+  DATA = d;
+  document.title = `盤後沙盤 ${d.tw_date}`;
+  const panes = {
+    ov: paneOverview(d),
+    july: paneJuly(d),
+    chips: `<div class="cols c2">${box("籌碼", "", kv(d.chips))}${box("技術與寬度", "", kv(d.tech))}</div>`,
+    us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}
+          <div class="note" style="margin:0">漲跌家數＝上市＋上櫃普通股；前 100 大＝高點日市值前 100；匯率＝期交所每日美元／新台幣參考匯率；
+          ADR 溢價＝TSM×匯率÷5 對台積電收盤。<br>資料來源：證交所、櫃買中心、期交所、Yahoo Finance。
+          每個平日 21:50 更新台股，隔天 07:00 補上美股收盤。歷史日期以目前門檻回算。<br>
+          <b>門檻是自訂觀察線，不是回測過的訊號，不構成投資建議。</b></div></div>`,
+    w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,
+    trend: paneTrend(),
+  };
+  $("#app").innerHTML = TABS.map(([k]) => `<div class="pane ${k === TAB ? "on" : ""}" data-p="${k}">${panes[k]}</div>`).join("");
+  syncNav();
+}
+
+function setTab(k) {
+  TAB = k; localStorage.setItem("tab", k);
+  $("#tabs").innerHTML = TABS.map(([id, t]) => `<button class="${id === k ? "on" : ""}" data-t="${id}">${t}</button>`).join("");
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.dataset.p === k));
+  $("#tabs .on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  window.scrollTo(0, 0);
+}
+function syncNav() {
+  const i = INDEX.findIndex(e => e.date === CUR);
+  $("#prev").disabled = i <= 0; $("#next").disabled = i < 0 || i >= INDEX.length - 1;
+  $("#pick").value = CUR;
+}
+async function show(date) {
+  const r = await fetch(`data/${date}.json`, { cache: "no-cache" });
+  if (!r.ok) { $("#app").innerHTML = `<div class="empty">找不到 ${esc(date)} 的資料</div>`; return; }
+  CUR = date;
+  render(await r.json());
+  history.replaceState(null, "", date === INDEX.at(-1)?.date ? location.pathname : "#" + date);
+}
+const step = dir => { const i = INDEX.findIndex(e => e.date === CUR) + dir; if (i >= 0 && i < INDEX.length) show(INDEX[i].date); };
+
+$("#prev").onclick = () => step(-1);
+$("#next").onclick = () => step(1);
+$("#pick").onchange = e => show(e.target.value);
+document.addEventListener("click", e => {
+  const tb = e.target.closest("#tabs button");
+  if (tb) return setTab(tb.dataset.t);
+  const sig = e.target.closest(".sig");
+  if (sig) return sig.classList.toggle("open");
+  const cell = e.target.closest(".strip .c");
+  if (cell) return show(cell.dataset.d);
+  const th = e.target.closest("#wt th");
+  if (th) {
+    const k = th.dataset.k;
+    wSort = { k, asc: wSort.k === k ? !wSort.asc : k === "from_peak" || k === "vs_ma100" || k === "name" };
+    $("#wt").innerHTML = weights(DATA.weights);
+  }
+});
+/* 手機左右滑動切換分頁（圖表與表格內的滑動不算） */
+let sx = null, sy = null;
+document.addEventListener("touchstart", e => {
+  if (e.target.closest("svg, .tbl, .strip, .tabs")) { sx = null; return; }
+  sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener("touchend", e => {
+  if (sx == null) return;
+  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+    const i = TABS.findIndex(t => t[0] === TAB) + (dx < 0 ? 1 : -1);
+    if (i >= 0 && i < TABS.length) setTab(TABS[i][0]);
+  }
+  sx = null;
+}, { passive: true });
+document.addEventListener("keydown", e => {
+  if (e.target.closest("select")) return;
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+});
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => DATA && render(DATA), 250); });
+
+(async () => {
+  setTab(TAB);
+  try {
+    INDEX = await (await fetch("data/index.json", { cache: "no-cache" })).json();
+  } catch (e) {
+    $("#app").innerHTML = `<div class="empty">還沒有資料</div>`; return;
+  }
+  $("#pick").innerHTML = [...INDEX].reverse().map(e => `<option value="${e.date}">${e.date.slice(2).replaceAll("-", "/")}</option>`).join("");
+  const want = location.hash.slice(1);
+  await show(INDEX.some(e => e.date === want) ? want : INDEX.at(-1).date);
+})();
+</script>
+</body>
+</html>

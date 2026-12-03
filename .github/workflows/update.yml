@@ -1,0 +1,60 @@
+name: 每日更新沙盤
+
+on:
+  schedule:
+    - cron: "50 13 * * 1-5"   # 台灣時間平日 21:50：台股盤後（融資約 21:00 公布）
+    - cron: "0 23 * * 1-5"    # 台灣時間隔天 07:00：重算前一個交易日，補上美股收盤
+  workflow_dispatch:           # 可在 GitHub 網頁上手動按「Run workflow」
+  push:
+    branches: [main]
+    paths: ["site/**"]         # 只改網頁時，直接重新發布
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: sandbox
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 抓資料並計算
+        if: github.event_name != 'push'
+        run: |
+          pip install -r requirements.txt
+          python engine.py
+
+      - name: 存回資料
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "q-hsuan"
+          git config user.email "100659293+q-hsuan@users.noreply.github.com"
+          git add site/data cache
+          git diff --cached --quiet || git commit -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+          git push
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
