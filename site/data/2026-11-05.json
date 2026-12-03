@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-03 17:10",
+ "generated_at": "2026-12-03 17:22",
  "tw_date": "2026-11-05",
  "us_date": "2026-11-05",
  "data_dates": "加權∕櫃買 11/05｜三大法人 11/05｜融資 11/05｜台指期法人 11/05｜匯率 11/05｜美股 11/05 收盤",
@@ -499,7 +499,7 @@
    "today": -7.377049180327866,
    "from_peak": -44.8780487804878,
    "vs_ma100": -37.08510336588377,
-   "foreign5": -17478.48
+   "foreign5": -19503.704
   },
   {
    "name": "致茂",
@@ -654,9 +654,7 @@
    "foreign5": 15687.254
   }
  ],
- "warnings": [
-  "外資個股 2026-11-05 抓取失敗：ReadTimeout HTTPSConnectionPool(host='www.twse.com.tw', port=443): Read timed out. (read timeout=30)"
- ],
+ "warnings": [],
  "metrics": {
   "taiex": 41574.72,
   "dd": -16.554411606792506,
