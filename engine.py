@@ -614,7 +614,7 @@ def build(progress=None, as_of=None):
     ]
 
     out = {
-        "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "generated_at": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),  # 台灣時間
         "tw_date": tw,
         "us_date": us_day,
         "data_dates": "｜".join([

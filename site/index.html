@@ -61,7 +61,10 @@
   .nav button { width: 34px; cursor: pointer; }
   .nav button:disabled { opacity: .35; cursor: default; }
   .nav select { padding: 0 6px; font-variant-numeric: tabular-nums; }
-  .tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 8px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .upd { font-size: calc(12.5px * var(--fs)); color: var(--muted); margin-top: 5px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+  .upd b { color: var(--fg); font-weight: 600; }
+  .upd .pend { color: var(--amber-fg); }
+  .tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 6px; border-bottom: 1px solid var(--line); scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
   .tabs button { flex: none; font: inherit; font-size: calc(14px * var(--fs)); background: none; border: 0; color: var(--muted);
                  padding: 7px 12px 9px; cursor: pointer; border-bottom: 2.5px solid transparent; }
@@ -177,6 +180,7 @@
         <button id="next" aria-label="後一天">›</button>
       </div>
     </div>
+    <div class="upd" id="upd"></div>
     <nav class="tabs" id="tabs"></nav>
   </div>
   <div id="app"><div class="empty">載入中…</div></div>
@@ -416,7 +420,35 @@ function setTab(k) {
   $("#tabs .on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   window.scrollTo(0, 0);
 }
+/* 下一次自動更新（台灣時間）：平日 21:50；週二～週六 07:00 補美股 */
+function nextUpdate() {
+  const now = new Date(Date.now() + 8 * 3600e3);  // 用 UTC getter 讀台灣時間
+  const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  for (let k = 0; k < 8; k++) {
+    const day = new Date(base + k * 864e5), wd = day.getUTCDay();
+    for (const [h, m, ok] of [[7, 0, wd >= 2 && wd <= 6], [21, 50, wd >= 1 && wd <= 5]]) {
+      const t = new Date(day.getTime() + (h * 60 + m) * 60e3);
+      if (ok && t > now) {
+        const hm = `${h}:${String(m).padStart(2, "0")}`;
+        const lab = k === 0 ? "今天" : k === 1 ? "明天" : `${t.getUTCMonth() + 1}/${t.getUTCDate()}（${"日一二三四五六"[wd]}）`;
+        return `${lab} ${hm}`;
+      }
+    }
+  }
+  return "—";
+}
+function updLine(d) {
+  const g = d.generated_at || "";
+  const latest = d.tw_date === INDEX.at(-1)?.date;
+  const pend = (d.data_dates.match(/([^｜]+?) 未公布/g) || []).map(x => x.replace(/ 未公布.*/, ""));
+  if (d.metrics && d.metrics.margin_yi == null && !pend.includes("融資")) pend.push("融資");  // 舊格式資料
+  return `<span><b>${md(d.tw_date)} 盤後</b>（美股 ${md(d.us_date)}）</span>
+    <span>更新於 <b>${md(g.slice(0, 10))} ${g.slice(11)}</b></span>
+    ${pend.length ? `<span class="pend">${esc(pend.join("、"))} 未公布${latest ? "，下次更新補上" : ""}</span>` : ""}
+    ${latest ? `<span>下次更新 ${nextUpdate()}</span>` : `<span class="pend">正在看歷史日期</span>`}`;
+}
 function syncNav() {
+  $("#upd").innerHTML = DATA ? updLine(DATA) : "";
   const i = INDEX.findIndex(e => e.date === CUR);
   $("#prev").disabled = i <= 0; $("#next").disabled = i < 0 || i >= INDEX.length - 1;
   $("#pick").value = CUR;
