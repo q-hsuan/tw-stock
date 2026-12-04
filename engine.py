@@ -316,6 +316,12 @@ def build(progress=None, as_of=None):
             break
 
     ma20, ma60, ma100, ma200 = (ma(close, n) for n in (20, 60, 100, 200))
+    # 前一個交易日的均線，用來顯示均線往上或往下彎
+    ma_prev = {n: ma(close.iloc[:-1], n) for n in (20, 60, 100, 200)}
+
+    def ma_txt(n, v):
+        d = v - ma_prev[n] if v is not None and ma_prev[n] is not None else None
+        return f"MA{n} {f_num(v)}（{f_num(d, sign=True)}）"
     turnover = idx["value"].iloc[-1]
     turnover_avg20 = idx["value"].iloc[-21:-1].mean()
 
@@ -595,7 +601,7 @@ def build(progress=None, as_of=None):
     if nxt:
         otc_levels_txt += f"；下一道 {nxt[0]['label']} {nxt[0]['value']}"
     tech = [
-        ["加權均線", f"MA20 {f_num(ma20)}｜MA60 {f_num(ma60)}｜MA100 {f_num(ma100)}｜MA200 {f_num(ma200)}"],
+        ["加權均線", "｜".join(ma_txt(n, v) for n, v in ((20, ma20), (60, ma60), (100, ma100), (200, ma200)))],
         ["成交值", f"{f_num(yi(turnover))} 億（前 20 日均 {f_num(yi(turnover_avg20))}）"],
         ["櫃買", f"{f_num(otc_last, 2)}（{f_pct(otc_chg, 2)}）｜MA100 {f_num(otc_ma100, 1)}｜" + otc_levels_txt],
         ["今日漲跌家數", breadth_txt],
