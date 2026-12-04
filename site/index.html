@@ -221,8 +221,13 @@ const arrow = html => html.replace(/（([+−])(\d[\d.,]*)%）/, (_, sg, v) => {
 const paint = html => html.replace(/(^|[\s（(｜、>])([+−])(\d[\d,]*(?:\.\d+)?)(%|bp)?/g, (_, pre, sg, v, u = "") =>
   `${pre}<span class="${+v.replace(/,/g, "") === 0 ? "flat" : sg === "+" ? "up" : "down"}">${sg}${v}${u}</span>`);
 const IDX = ["櫃買", "費半", "那指 100"];
+/* 均線與前一日比：（+23）→（▲23），往上彎紅、往下彎綠 */
+const maArrow = html => html.replace(/（([+−])(\d[\d,]*)）/g, (_, sg, v) =>
+  +v.replace(/,/g, "") === 0 ? `（<span class="ar flat">0</span>）`
+    : `（<span class="ar ${sg === "+" ? "up" : "down"}">${sg === "+" ? "▲" : "▼"} ${v}</span>）`);
+const fmtV = (k, v) => k === "加權均線" ? maArrow(val(v)) : IDX.includes(k) ? arrow(val(v)) : val(v);
 const val = v => minus(v).split("｜").map(esc).map(s => `<span>${s}</span>`).join('<span class="sep">｜</span>');
-const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${paint(IDX.includes(k) ? arrow(val(v)) : val(v))}</div>`).join("")}</div>`;
+const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${paint(fmtV(k, v))}</div>`).join("")}</div>`;
 const box = (title, sub, body) => `<div class="card"><h4>${title}${sub ? `<small>${sub}</small>` : ""}</h4>${body}</div>`;
 
 /* ---------- 總覽 ---------- */
