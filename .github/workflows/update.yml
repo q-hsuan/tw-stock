@@ -1,4 +1,4 @@
-name: 每日更新沙盤
+name: 每日更新投資晴雨表
 
 on:
   schedule:

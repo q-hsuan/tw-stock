@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>台股盤後監視沙盤</title>
+<title>投資晴雨表</title>
 <meta name="theme-color" content="#fcfcfb" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="盤後沙盤">
+<meta name="apple-mobile-web-app-title" content="投資晴雨表">
 <style>
   :root {
     --fs: 1;
@@ -174,7 +174,7 @@
 <main>
   <div class="top">
     <div class="bar">
-      <h1><span class="hs">台股</span>盤後<span class="hs">監視</span>沙盤</h1>
+      <h1>投資晴雨表</h1>
       <div class="fsz" title="字體大小"><button class="sm" id="fsm" aria-label="字變小">A−</button><button class="lg" id="fsp" aria-label="字變大">A+</button></div>
       <div class="nav">
         <button id="prev" aria-label="前一天">‹</button>
@@ -412,7 +412,7 @@ function paneTrend() {
 /* ---------- 組合 ---------- */
 function render(d) {
   DATA = d;
-  document.title = `盤後沙盤 ${d.tw_date}`;
+  document.title = `投資晴雨表 ${d.tw_date}`;
   const panes = {
     ov: paneOverview(d),
     july: paneJuly(d),
