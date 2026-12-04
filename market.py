@@ -248,7 +248,8 @@ def build(progress=print):
 
     progress("… 主動式 ETF 持股")
     import holdings
-    hold = safe("ETF 持股", lambda: holdings.build(tw, days, set(act), {c: v[0] for c, v in q.items()}, safe, progress))
+    hold = safe("ETF 持股", lambda: holdings.build(tw, days, set(act), {c: v[0] for c, v in q.items()}, safe, progress,
+                                                    sizes={e["code"]: e["size"] for e in etfs}))
 
     out = {
         "tw_date": tw,

@@ -553,18 +553,27 @@ function holdCards() {
   if (!h) return `<div class="empty">持股資料還沒產生</div>`;
   const it = c => `<span class="it">${esc(c[1])} <span class="${cls(c[3])}">${num(c[3], 2, true)} 億</span>${c[4] === "new" ? '<span class="tagn up">新進</span>' : c[4] === "out" ? '<span class="tagn down">出清</span>' : ""}</span>`;
   const by = Object.fromEntries(MKT.etfs.map(e => [e.code, e]));
-  const list = Object.entries(h.etf).sort((a, b) => Math.abs(b[1].net ?? 0) - Math.abs(a[1].net ?? 0));
+  const rankOf = d => d.changes.length ? 0 : d.last ? 1 : 2;
+  const list = Object.entries(h.etf).sort((a, b) => rankOf(a[1]) - rankOf(b[1]) || Math.abs(b[1].net ?? 0) - Math.abs(a[1].net ?? 0)
+    || (b[1].last?.date || "").localeCompare(a[1].last?.date || ""));
   const cards = list.map(([code, d]) => {
     const e = by[code] || {}, adds = d.changes.filter(c => c[3] > 0).slice(0, 4), cuts = d.changes.filter(c => c[3] < 0).slice(0, 4);
-    const net = d.compare ? `<span class="net ${cls(d.net)}">${num(d.net, 2, true)} 億</span>` : `<span class="meta">明天起可比較</span>`;
+    const net = !d.compare ? `<span class="meta">明天起可比較</span>` : !d.changes.length ? `<span class="meta">今日無異動</span>`
+      : `<span class="net ${cls(d.net)}">${num(d.net, 2, true)} 億</span>`;
     return `<div class="hc"><div class="t"><b>${esc(e.name || code)} <span class="code">${code}</span></b>${net}</div>
       <div class="meta">持股 ${md(d.date)}・${d.n} 檔${e.size ? `・規模 ${num(e.size)} 億` : ""}</div>
       ${d.compare ? (adds.length || cuts.length ?
         (adds.length ? `<div class="ln"><span class="lab">加碼</span>${adds.map(it).join("")}</div>` : "") +
         (cuts.length ? `<div class="ln"><span class="lab">減碼</span>${cuts.map(it).join("")}</div>` : "")
+        : d.last ? `<div class="ln meta">最近一次異動 ${md(d.last.date)}：</div>` + lastLines(d.last.changes)
         : `<div class="ln meta">和 ${md(d.prev_date)} 比沒有變動</div>`) :
         `<div class="ln meta">前十大：${d.top.slice(0, 5).map(t => esc(t[1])).join("、")}</div>`}</div>`;
   }).join("");
+  function lastLines(ch) {
+    const ad = ch.filter(c => c[3] > 0).slice(0, 4), cu = ch.filter(c => c[3] < 0).slice(0, 4);
+    return (ad.length ? `<div class="ln"><span class="lab">加碼</span>${ad.map(it).join("")}</div>` : "") +
+           (cu.length ? `<div class="ln"><span class="lab">減碼</span>${cu.map(it).join("")}</div>` : "");
+  }
   const tot = list.reduce((a, [, d]) => a + (d.net || 0), 0);
   return coverNote() + `<p class="hint" style="margin:0 2px 8px">可比較的 ETF 合計淨買賣 <b class="${cls(tot)}">${num(tot, 2, true)} 億</b></p><div class="hcards">${cards}</div>`;
 }
