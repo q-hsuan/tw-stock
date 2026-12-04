@@ -11,7 +11,7 @@ on:
   workflow_dispatch:           # 可在 GitHub 網頁上手動按「Run workflow」
   push:
     branches: [main]
-    paths: ["site/**", "config.json", "engine.py", "requirements.txt", ".github/workflows/**"]
+    paths: ["site/**", "config.json", "engine.py", "market.py", "requirements.txt", ".github/workflows/**"]
 
 permissions:
   contents: write
@@ -53,6 +53,7 @@ jobs:
         run: |
           pip install -r requirements.txt
           python engine.py
+          python market.py || echo "::warning::個股／ETF 資料更新失敗"
 
       - name: 存回資料
         if: steps.need.outputs.run == 'true'

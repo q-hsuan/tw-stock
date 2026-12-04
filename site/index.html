@@ -168,6 +168,25 @@
   .note { margin-top: 14px; font-size: calc(12px * var(--fs)); color: var(--faint); }
   .warn { margin-top: 8px; font-size: calc(12px * var(--fs)); color: var(--amber-fg); }
   .empty { padding: 50px 0; text-align: center; color: var(--faint); }
+
+  /* ---------- ETF／排行／自選 ---------- */
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin: 0 6px 8px 0; vertical-align: top; }
+  .seg button { font: inherit; font-size: calc(13.5px * var(--fs)); border: 0; background: var(--card); color: var(--muted); padding: 6px 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button.on { background: var(--fg); color: var(--bg); font-weight: 700; }
+  .mdate { font-size: calc(12px * var(--fs)); color: var(--faint); margin: 0 2px 8px; }
+  .badge { display: inline-block; font-size: calc(10.5px * var(--fs)); color: var(--amber-fg); border: 1px solid var(--amber-line);
+           border-radius: 5px; padding: 0 4px; margin-left: 5px; vertical-align: 1px; font-weight: 600; }
+  td .sub { display: block; color: var(--faint); font-size: calc(11.5px * var(--fs)); }
+  td.rk { color: var(--faint); width: 1.5em; }
+  .search { width: 100%; font: inherit; font-size: calc(15px * var(--fs)); padding: 9px 12px; border: 1px solid var(--line);
+            border-radius: 10px; background: var(--card); color: var(--fg); margin-bottom: 8px; }
+  .star { font: inherit; font-size: calc(18px * var(--fs)); background: none; border: 0; cursor: pointer; color: var(--faint); padding: 0 4px; line-height: 1; }
+  .star.on { color: #e0a100; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .chips button { font: inherit; font-size: calc(13.5px * var(--fs)); border: 1px solid var(--line); background: var(--card); color: var(--fg);
+                  border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  .sect { font-size: calc(13px * var(--fs)); color: var(--muted); font-weight: 700; margin: 12px 2px 6px; }
 </style>
 </head>
 <body>
@@ -198,7 +217,9 @@ const tone = x => x == null || x === 0 ? "" : x > 0 ? "up" : "down";
 const md = iso => iso ? iso.slice(5).replace("-", "/") : "—";
 const minus = s => String(s ?? "—").replace(/(^|[\s（()）｜／，:：<≥≤>])-(?=\d)/g, "$1−");
 
-const TABS = [["ov", "總覽"], ["july", "七月對照"], ["chips", "籌碼・技術"], ["us", "美股"], ["w", "權值股"], ["trend", "歷史趨勢"]];
+const TABS = [["ov", "總覽"], ["july", "七月對照"], ["chips", "籌碼・技術"], ["us", "美股"], ["w", "權值股"], ["trend", "歷史趨勢"],
+              ["etf", "主動 ETF"], ["rank", "法人排行"], ["watch", "自選"]];
+const MKT_TABS = ["etf", "rank", "watch"];  // 這幾頁用 market.json（最新一天），不隨上方日期切換
 let INDEX = [], CUR = null, DATA = null, wSort = { k: "from_peak", asc: true };
 let TAB = localStorage.getItem("tab") || "ov";
 const FS = [0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
@@ -409,6 +430,141 @@ function paneTrend() {
   </div>`;
 }
 
+/* ---------- 主動 ETF／法人排行／自選（market.json） ---------- */
+let MKT = null, mktErr = false;
+const ui = JSON.parse(localStorage.getItem("ui") || "{}");
+ui.etf ??= "quote"; ui.who ??= "foreign"; ui.side ??= "buy"; ui.per ??= "1";
+ui.es ??= { quote: { k: "size", asc: false }, div: { k: "yield", asc: false }, ret: { k: "m1", asc: false } };
+const saveUi = () => localStorage.setItem("ui", JSON.stringify(ui));
+let WATCH = JSON.parse(localStorage.getItem("watch") || "[]"), Q = "";
+const COMMON = ["2330", "2317", "2454", "2308", "2382", "2412", "2881", "2882", "2891", "3711", "0050", "00981A"];
+const seg = (key, opts) => `<div class="seg">${opts.map(([v, t]) =>
+  `<button data-seg="${key}" data-v="${v}" class="${ui[key] === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
+const stockPct = (close, chg) => close !== chg ? chg / (close - chg) * 100 : 0;
+const cls = x => x == null || Math.abs(x) < 1e-9 ? "flat" : x > 0 ? "up" : "down";
+const pc2 = x => x == null ? "—" : (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x).toFixed(2) + "%";
+const mdate = () => `<p class="mdate">資料 ${md(MKT.tw_date)} 盤後・更新於 ${md(MKT.generated_at.slice(0, 10))} ${MKT.generated_at.slice(11)}・這一頁固定顯示最新一天</p>`;
+
+/* 可排序表格：cols = [[key, 標題, 取值, 顯示]] */
+function sortTable(id, cols, rows, st) {
+  const c = cols.find(c => c[0] === st.k) || cols[1];
+  const v = r => c[2](r);
+  const sorted = [...rows].sort((a, b) => {
+    const x = v(a), y = v(b);
+    if (typeof x === "string") return x.localeCompare(y) * (st.asc ? 1 : -1);
+    return ((x ?? -1e18) - (y ?? -1e18)) * (st.asc ? 1 : -1);
+  });
+  return `<div class="card tbl"><table data-tbl="${id}"><thead><tr>${cols.map(([k, t]) =>
+      `<th data-k="${k}" class="${st.k === k ? "sorted" + (st.asc ? " asc" : "") : ""}">${t}</th>`).join("")}</tr></thead>
+    <tbody>${sorted.map(r => `<tr>${cols.map(([k, , , f], i) => i ? `<td class="n">${f(r)}</td>` : `<td>${f(r)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+const etfName = e => `${esc(e.name)}${e.young ? '<span class="badge">未滿一年</span>' : ""}<span class="sub">${e.code}${e.market === "上櫃" ? "・上櫃" : ""}</span>`;
+
+function paneEtf() {
+  if (!MKT) return mktEmpty();
+  const E = MKT.etfs, t = ui.etf;
+  let body;
+  if (t === "quote") {
+    const flowSum = E.reduce((a, e) => a + (e.flow || 0), 0), sizeSum = E.reduce((a, e) => a + (e.size || 0), 0);
+    body = `<p class="hint" style="margin:0 2px 8px">${E.length} 檔・總規模 ${num(sizeSum)} 億・今日申贖合計 <span class="${cls(flowSum)}">${num(flowSum, 2, true)} 億</span>
+      （申贖＝受益權單位數變動 × 淨值；正數＝資金流入）</p>` +
+      sortTable("etf", [
+        ["name", "名稱", e => e.code, etfName],
+        ["close", "收盤", e => e.close, e => num(e.close, 2)],
+        ["pct", "漲跌", e => e.pct, e => `<span class="${cls(e.pct)}">${pc2(e.pct)}</span>`],
+        ["size", "規模(億)", e => e.size, e => num(e.size, 0)],
+        ["flow", "今日申贖(億)", e => e.flow, e => `<span class="${cls(e.flow)}">${e.flow == null ? "—" : num(e.flow, 2, true)}</span>`],
+        ["nav", "淨值", e => e.nav, e => num(e.nav, 2)],
+        ["premium", "折溢價", e => e.premium, e => `<span class="${cls(e.premium)}">${pc2(e.premium)}</span>`],
+        ["foreign", "外資(張)", e => e.foreign, e => `<span class="${cls(e.foreign)}">${num(e.foreign, 0, true)}</span>`],
+      ], E, ui.es.quote);
+  } else if (t === "div") {
+    body = `<p class="hint" style="margin:0 2px 8px">近一年殖利率＝近 12 個月配息 ÷ ${md(MKT.tw_date)} 收盤價；配息會同步降低淨值，不等於報酬。未滿一年者是實際累計，沒有年化。</p>` +
+      sortTable("etf", [
+        ["name", "名稱", e => e.code, etfName],
+        ["yield", "近一年殖利率", e => e.yield, e => e.div_n ? `<b>${e.yield.toFixed(2)}%</b>` : "—"],
+        ["div12", "近12月配息", e => e.div12, e => e.div_n ? e.div12.toFixed(3) : "—"],
+        ["div_n", "次數", e => e.div_n, e => e.div_n || "—"],
+        ["last", "最近除息", e => e.divs.at(-1)?.[0] || "", e => e.divs.length ? `${md(e.divs.at(-1)[0])}（${e.divs.at(-1)[1]}）` : "—"],
+      ], E, ui.es.div);
+  } else {
+    const r = (e, k) => e.ret?.[k] ?? null, rc = x => `<span class="${cls(x)}">${pc2(x)}</span>`;
+    body = `<p class="hint" style="margin:0 2px 8px">還原價（含息）報酬。未滿一年的 ETF，「近一年」欄改顯示上市以來。</p>` +
+      sortTable("etf", [
+        ["name", "名稱", e => e.code, etfName],
+        ["m1", "近1月", e => r(e, "m1"), e => rc(r(e, "m1"))],
+        ["m3", "近3月", e => r(e, "m3"), e => rc(r(e, "m3"))],
+        ["ytd", "今年", e => r(e, "ytd"), e => rc(r(e, "ytd"))],
+        ["y1", "近一年", e => e.young ? r(e, "since") : r(e, "y1"),
+          e => e.young ? `${rc(r(e, "since"))}<span class="sub">${e.ret ? "自 " + e.ret.first.slice(2).replaceAll("-", "/") : ""}</span>` : rc(r(e, "y1"))],
+      ], E, ui.es.ret);
+  }
+  return mdate() + seg("etf", [["quote", "行情"], ["div", "股利"], ["ret", "報酬"]]) + body;
+}
+
+function paneRank() {
+  if (!MKT) return mktEmpty();
+  const key = ui.side === "streak" ? "streak" : ui.side + (ui.per === "5" ? "5" : "");
+  const rows = MKT.ranks[ui.who][key] || [];
+  const days = MKT.inst_days;
+  const amtTitle = ui.side === "streak" ? "連買期間金額" : ui.per === "5" ? "近5日金額" : "今日金額";
+  const tb = `<div class="card tbl"><table><thead><tr><th>#</th><th style="text-align:left">名稱</th><th>${amtTitle}(億)</th><th>張數</th><th>收盤</th><th>今日漲跌</th><th>連買</th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr><td class="rk">${i + 1}</td><td style="position:static">${esc(r[1])}<span class="code">${r[0]}</span></td>
+      <td class="n"><b class="${cls(r[2])}">${num(r[2], 2, true)}</b></td><td class="n ${cls(r[3])}">${num(r[3], 0, true)}</td>
+      <td class="n">${num(r[4], r[4] < 100 ? 2 : 1)}</td><td class="n ${cls(r[5])}">${pc2(r[5])}</td>
+      <td class="n">${r[6] ? r[6] + " 天" : "—"}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">沒有資料</td></tr>`}</tbody></table></div>`;
+  return mdate() + seg("who", [["foreign", "外資"], ["trust", "投信"]]) +
+    seg("side", [["buy", "淨買超"], ["sell", "淨賣超"], ["streak", "連續買超"]]) +
+    (ui.side === "streak" ? "" : seg("per", [["1", "今日"], ["5", "近 5 日"]])) +
+    `<p class="hint" style="margin:0 2px 8px">上市＋上櫃，含 ETF。金額＝買賣超張數 × ${md(MKT.tw_date)} 收盤價（估算）。
+     近 5 日＝${md(days[0])}～${md(days.at(-1))}；連續買超只看這 5 天。</p>` + tb;
+}
+
+function stockRow(s) {
+  const [c, name, close, chg, mkt, f0, f5, t0, t5] = s, p = stockPct(close, chg), on = WATCH.includes(c);
+  return `<tr><td style="position:static"><button class="star ${on ? "on" : ""}" data-star="${c}" aria-label="${on ? "移出自選" : "加入自選"}">${on ? "★" : "☆"}</button>
+      ${esc(name)}<span class="code">${c}</span></td>
+    <td class="n"><b>${num(close, close < 100 ? 2 : 1)}</b></td>
+    <td class="n"><span class="ar ${cls(p)}">${p > 0 ? "▲" : p < 0 ? "▼" : ""} ${Math.abs(p).toFixed(2)}%</span></td>
+    <td class="n ${cls(f0)}">${num(f0, 0, true)}</td><td class="n ${cls(f5)}">${num(f5, 0, true)}</td>
+    <td class="n ${cls(t0)}">${num(t0, 0, true)}</td><td class="n ${cls(t5)}">${num(t5, 0, true)}</td></tr>`;
+}
+const stockTable = list => `<div class="card tbl"><table><thead><tr><th style="text-align:left">名稱</th><th>收盤</th><th>漲跌</th>
+  <th>外資今日</th><th>外資5日</th><th>投信今日</th><th>投信5日</th></tr></thead><tbody>${list.map(stockRow).join("")}</tbody></table></div>`;
+function searchResults() {
+  const q = Q.trim().toUpperCase();
+  if (!q) return "";
+  const hit = MKT.stocks.filter(s => s[0].startsWith(q) || s[1].toUpperCase().includes(q))
+    .sort((a, b) => (b[0] === q) - (a[0] === q) || a[0].length - b[0].length || a[0].localeCompare(b[0])).slice(0, 30);
+  return hit.length ? `<div class="sect">搜尋結果（點 ☆ 加入自選）</div>` + stockTable(hit) : `<p class="hint">找不到「${esc(Q)}」</p>`;
+}
+function paneWatch() {
+  if (!MKT) return mktEmpty();
+  const by = Object.fromEntries(MKT.stocks.map(s => [s[0], s]));
+  const mine = WATCH.map(c => by[c]).filter(Boolean);
+  const names = c => by[c] ? `${c} ${by[c][1]}` : c;
+  return mdate() + `<input class="search" id="q" type="search" placeholder="搜尋代號或名稱（如 2330／台積）" value="${esc(Q)}" autocomplete="off">
+    <div id="sr">${searchResults()}</div>
+    <div class="sect">我的自選（${mine.length}）</div>
+    ${mine.length ? stockTable(mine) : `<p class="hint">還沒有自選股。用上面的搜尋，或點下面的常見股加入。自選清單存在這支手機（或這台電腦）裡。</p>`}
+    <div class="sect">常見股</div>
+    <div class="chips">${COMMON.filter(c => by[c] && !WATCH.includes(c)).map(c => `<button data-add="${c}">＋ ${esc(names(c))}</button>`).join("")}</div>
+    <p class="hint">張數＝買賣超張數；5 日＝${md(MKT.inst_days[0])}～${md(MKT.inst_days.at(-1))}。</p>`;
+}
+const mktEmpty = () => `<div class="empty">${mktErr ? "個股與 ETF 資料還沒產生，下次更新後就會出現" : "載入中…"}</div>`;
+function renderMkt(k) {
+  const el = document.querySelector(`.pane[data-p="${k}"]`);
+  if (el) el.innerHTML = { etf: paneEtf, rank: paneRank, watch: paneWatch }[k]();
+}
+async function loadMkt() {
+  try {
+    const r = await fetch("data/market.json", { cache: "no-cache" });
+    if (!r.ok) throw 0;
+    MKT = await r.json();
+  } catch (e) { mktErr = true; }
+  MKT_TABS.forEach(renderMkt);
+}
+
 /* ---------- 組合 ---------- */
 function render(d) {
   DATA = d;
@@ -424,6 +580,7 @@ function render(d) {
           <b>門檻是自訂觀察線，不是回測過的訊號，不構成投資建議。</b></div></div>`,
     w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,
     trend: paneTrend(),
+    etf: paneEtf(), rank: paneRank(), watch: paneWatch(),
   };
   $("#app").innerHTML = TABS.map(([k]) => `<div class="pane ${k === TAB ? "on" : ""}" data-p="${k}">${panes[k]}</div>`).join("");
   syncNav();
@@ -490,6 +647,22 @@ document.addEventListener("click", e => {
   if (sig) return sig.classList.toggle("open");
   const cell = e.target.closest(".strip .c");
   if (cell) return show(cell.dataset.d);
+  const sg = e.target.closest("[data-seg]");
+  if (sg) { ui[sg.dataset.seg] = sg.dataset.v; saveUi(); return renderMkt(TAB); }
+  const eth = e.target.closest('[data-tbl="etf"] th');
+  if (eth) {
+    const st = ui.es[ui.etf], k = eth.dataset.k;
+    ui.es[ui.etf] = { k, asc: st.k === k ? !st.asc : k === "name" || k === "premium" };
+    saveUi(); return renderMkt("etf");
+  }
+  const star = e.target.closest("[data-star]"), add = e.target.closest("[data-add]");
+  if (star || add) {
+    const c = (star || add).dataset.star || add.dataset.add;
+    WATCH = WATCH.includes(c) ? WATCH.filter(x => x !== c) : [...WATCH, c];
+    localStorage.setItem("watch", JSON.stringify(WATCH));
+    const y = scrollY; renderMkt("watch"); scrollTo(0, y);
+    return;
+  }
   const th = e.target.closest("#wt th");
   if (th) {
     const k = th.dataset.k;
@@ -500,7 +673,7 @@ document.addEventListener("click", e => {
 /* 手機左右滑動切換分頁（圖表與表格內的滑動不算） */
 let sx = null, sy = null;
 document.addEventListener("touchstart", e => {
-  if (e.target.closest("svg, .tbl, .strip, .tabs")) { sx = null; return; }
+  if (e.target.closest("svg, .tbl, .strip, .tabs, input")) { sx = null; return; }
   sx = e.touches[0].clientX; sy = e.touches[0].clientY;
 }, { passive: true });
 document.addEventListener("touchend", e => {
@@ -513,14 +686,22 @@ document.addEventListener("touchend", e => {
   sx = null;
 }, { passive: true });
 document.addEventListener("keydown", e => {
-  if (e.target.closest("select")) return;
+  if (e.target.closest("select, input")) return;
   if (e.key === "ArrowLeft") step(-1);
   if (e.key === "ArrowRight") step(1);
 });
-let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => DATA && render(DATA), 250); });
+document.addEventListener("input", e => {
+  if (e.target.id !== "q") return;
+  Q = e.target.value; $("#sr").innerHTML = searchResults();
+});
+/* 只有寬度改變才重畫（手機鍵盤彈出只改高度，重畫會讓搜尋框失去焦點） */
+let rz, lastW = innerWidth;
+addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => {
+  if (innerWidth !== lastW && DATA) { lastW = innerWidth; render(DATA); } }, 250); });
 
 (async () => {
   setTab(TAB);
+  loadMkt();
   try {
     INDEX = await (await fetch("data/index.json", { cache: "no-cache" })).json();
   } catch (e) {
