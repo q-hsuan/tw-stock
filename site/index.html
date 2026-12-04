@@ -292,6 +292,9 @@ function paneOverview(d) {
     <div class="cols c3 scen">${d.scenarios.map(s => scenarioCard(s, s.key === h.key)).join("")}</div>
     <p class="hint">紅色＝條件成立（亮）。點任一格可看門檻。A 亮 ≥4 啟動、≥2 警戒；C 亮 ≥3 收復；B 亮 ≥3 震盪。</p>
     <p class="dates">資料日期：${esc(d.data_dates)}　計算時間 ${esc(d.generated_at)}</p>
+    <p class="note">資料來源：證交所、櫃買中心、期交所、Yahoo Finance。每個平日 21:50 更新台股，隔天 07:07 補上美股收盤
+    （GitHub 排程有時會延後，另有備援時段）。歷史日期以目前門檻回算。<br>
+    <b>門檻是自訂觀察線，不是回測過的訊號，不構成投資建議。</b></p>
     ${d.warnings?.length ? `<div class="warn">⚠ ${d.warnings.map(esc).join("<br>⚠ ")}</div>` : ""}`;
 }
 
@@ -572,12 +575,10 @@ function render(d) {
   const panes = {
     ov: paneOverview(d),
     july: paneJuly(d),
-    chips: `<div class="cols c2">${box("籌碼", "", kv(d.chips))}${box("技術與寬度", "", kv(d.tech))}</div>`,
-    us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}
-          <div class="note" style="margin:0">漲跌家數＝上市＋上櫃普通股；前 100 大＝高點日市值前 100；匯率＝期交所每日美元／新台幣參考匯率；
-          ADR 溢價＝TSM×匯率÷5 對台積電收盤。<br>資料來源：證交所、櫃買中心、期交所、Yahoo Finance。
-          每個平日 21:50 更新台股，隔天 07:07 補上美股收盤（GitHub 排程有時會延後，另有備援時段）。歷史日期以目前門檻回算。<br>
-          <b>門檻是自訂觀察線，不是回測過的訊號，不構成投資建議。</b></div></div>`,
+    chips: `<div class="cols c2">${box("籌碼", "", kv(d.chips))}${box("技術與寬度", "", kv(d.tech))}</div>
+      <p class="note">美元台幣＝期交所每日美元／新台幣參考匯率；漲跌家數＝上市＋上櫃普通股；前 100 大＝高點日市值前 100；
+      ADR 溢價＝TSM×匯率÷5 對台積電收盤。</p>`,
+    us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}</div>`,
     w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,
     trend: paneTrend(),
     etf: paneEtf(), rank: paneRank(), watch: paneWatch(),
