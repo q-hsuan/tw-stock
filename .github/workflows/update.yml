@@ -2,12 +2,16 @@ name: 每日更新沙盤
 
 on:
   schedule:
+    # GitHub 排程常延後或漏跑，所以每個時段都多排幾次備援；資料沒變就不會產生新提交
     - cron: "50 13 * * 1-5"   # 台灣時間平日 21:50：台股盤後（融資約 21:00 公布）
-    - cron: "0 23 * * 1-5"    # 台灣時間隔天 07:00：重算前一個交易日，補上美股收盤
+    - cron: "35 14 * * 1-5"   # 台灣時間 22:35（備援）
+    - cron: "40 15 * * 1-5"   # 台灣時間 23:40（備援）
+    - cron: "7 23 * * 1-5"    # 台灣時間隔天 07:07：重算前一個交易日，補上美股收盤
+    - cron: "17 0 * * 2-6"    # 台灣時間 08:17（備援）
   workflow_dispatch:           # 可在 GitHub 網頁上手動按「Run workflow」
   push:
     branches: [main]
-    paths: ["site/**"]         # 只改網頁時，直接重新發布
+    paths: ["site/**", "config.json", "engine.py", "requirements.txt", ".github/workflows/**"]
 
 permissions:
   contents: write
@@ -23,27 +27,44 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 判斷要不要重新抓資料
+        id: need
+        run: |
+          # 排程與手動執行一定重抓；推送時只有改到網頁以外的檔案（設定、程式）才重抓
+          if [ "${{ github.event_name }}" != "push" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null | grep -qv '^site/'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-python@v5
-        if: github.event_name != 'push'
+        if: steps.need.outputs.run == 'true'
         with:
           python-version: "3.12"
           cache: pip
 
       - name: 抓資料並計算
-        if: github.event_name != 'push'
+        if: steps.need.outputs.run == 'true'
         run: |
           pip install -r requirements.txt
           python engine.py
 
       - name: 存回資料
-        if: github.event_name != 'push'
+        if: steps.need.outputs.run == 'true'
         run: |
           git config user.name "q-hsuan"
           git config user.email "100659293+q-hsuan@users.noreply.github.com"
           git add site/data cache
-          git diff --cached --quiet || git commit -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
-          git push
+          if ! git diff --cached --quiet; then
+            git commit -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
 
       - uses: actions/upload-pages-artifact@v3
         with:
