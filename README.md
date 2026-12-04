@@ -11,6 +11,7 @@
 |---|---|
 | `engine.py` | 抓資料＋算指標，輸出 `site/data/<日期>.json` |
 | `market.py` | 個股、主動式 ETF、法人排行，輸出 `site/data/market.json`（只留最新一天） |
+| `holdings.py` | 主動式 ETF 每日持股（目前支援統一、復華、群益），算加碼／減碼與持股排名 |
 | `config.json` | 門檻與參數（費半前低、櫃買箱底、類比價位、權值股名單…） |
 | `backfill.py` | 補算歷史日期：`python backfill.py 2026-10-07` |
 | `site/` | 網站本體（`index.html` + 資料） |

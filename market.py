@@ -246,6 +246,10 @@ def build(progress=print):
             "foreign": round(inst_today.get(c, [0, 0])[0] / 1000),
         })
 
+    progress("… 主動式 ETF 持股")
+    import holdings
+    hold = safe("ETF 持股", lambda: holdings.build(tw, days, set(act), {c: v[0] for c, v in q.items()}, safe, progress))
+
     out = {
         "tw_date": tw,
         "generated_at": datetime.now(TPE).strftime("%Y-%m-%d %H:%M"),
@@ -253,6 +257,7 @@ def build(progress=print):
         "stocks": stocks,
         "ranks": ranks,
         "etfs": etfs,
+        "hold": hold,
         "warnings": warnings,
     }
     DATA_DIR.mkdir(parents=True, exist_ok=True)
