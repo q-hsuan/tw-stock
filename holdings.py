@@ -1,7 +1,7 @@
 """
 主動式 ETF 每日持股（各投信官網公開的持股明細），算出加碼／減碼與跨 ETF 持股排名。
 
-目前支援：統一、復華、群益、野村、元大、國泰、富邦、凱基、安聯（各家官網公開的持股明細）。
+目前支援：統一、復華、群益、野村、元大、國泰、富邦、凱基、安聯、台新、摩根、第一金、永豐、聯博、兆豐、施羅德（各家官網公開的持股明細）。
 每家格式不同，任何一家改版時只會影響那一家，其他照常。
 持股存在 cache/hold_<代號>_<日期>.json，用來和前一個交易日比較。
 """
@@ -361,10 +361,297 @@ def _kgi_hold(fund_id):
     return (day.group(1).replace("/", "-"), items) if items and day else None
 
 
+# ---------------------------------------------------------------- 台新（申購買回清單頁；DATA_DATE 是申購買回日＝持股日的下一個交易日）
+def tsit_funds(ctx):
+    days = ctx.get("days") or []
+    return {c: (lambda day, c=c: _tsit_hold(c, day, days)) for c in _by_name(ctx, "台新")}
+
+
+def _tsit_page(code, q):
+    data = {"ETF_ID": code, "FUND_TYPE": "ALL", "DATA_DATE": q}
+    for attempt in range(3):
+        try:
+            r = requests.post("https://www.tsit.com.tw/ETF/Home/Pcf", headers=UA, data=data, timeout=40)
+            r.raise_for_status()
+            time.sleep(0.5)
+            return r.text
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
+
+
+def _tsit_hold(code, day, days):
+    if not days:
+        return None
+    if day:
+        if day not in days:
+            return None
+        i = days.index(day)
+        if i + 1 >= len(days):
+            return None
+        h = _tsit_page(code, days[i + 1])
+    else:
+        m = re.search(r'id="MAX_DATE"[^>]*value="([\d-]+)"', _get("https://www.tsit.com.tw/ETF/Home/Pcf").text)
+        if not m:
+            return None
+        pub = m.group(1)
+        h = _tsit_page(code, pub)
+        prior = [d for d in days if d < pub]
+        if not prior:
+            return None
+        day = prior[-1]
+    t = re.sub(r"(\s*\|\s*)+", "|", html.unescape(re.sub(r"<[^>]+>", "|", h)))
+    nav = re.search(r"基金淨資產價值\(元\)\|TWD ([\d,]+)", t)
+    nav = _f(nav.group(1)) if nav else None
+    i = t.find("|股票|代號|名稱|股數|持股權重|")
+    if i < 0 or not nav:
+        return None
+    items = {}
+    for c, name, sh, w in re.findall(r"\|([0-9A-Z][0-9A-Z.]{0,9}) [A-Z]{2}\|([^|]+)\|([\d,]+)\|([\d.]+)%", t[i:]):
+        items.setdefault(c, [name.strip(), _f(sh), _f(w) * nav / 100])
+    return (day, items) if items else None
+
+
+# ---------------------------------------------------------------- 摩根（官網產品資料裡的申購買回清單持股，只能抓最新一天）
+def _isin(code):
+    base = "TW000" + code
+    digits = "".join(str(int(c, 36)) for c in base)
+    s = 0
+    for i, ch in enumerate(reversed(digits)):
+        n = int(ch) * (2 if i % 2 == 0 else 1)
+        s += n // 10 + n % 10
+    return base + str((10 - s % 10) % 10)
+
+
+def jpm_funds(ctx):
+    return {c: (lambda day, c=c: _jpm_hold(c) if day is None else None) for c in _by_name(ctx, "摩根")}
+
+
+def _jpm_hold(code):
+    j = _get("https://am.jpmorgan.com/FundsMarketingHandler/product-data",
+             params={"cusip": _isin(code), "country": "tw", "role": "twetf", "language": "zh", "userLoggedIn": "false"}).json()
+    h = (((j.get("fundData") or {}).get("holdings") or {}).get("pcfEquityHoldings") or {})
+    items = {}
+    for d in h.get("data") or []:
+        c, sh = (d.get("securityTicker") or "").strip(), _f(d.get("shares"))
+        if c and sh:
+            items[c] = [(d.get("securityDescription") or "").strip(), sh, _f(d.get("marketValueBase"))]
+    day = (h.get("effectiveDate") or "")[:10]
+    return (day, items) if items and day else None
+
+
+# ---------------------------------------------------------------- 第一金（pStrDate 是申購買回日；持股日在回傳的 sdate）
+def _fsitc(fn, fund_id, q):
+    r = _post(f"https://www.fsitc.com.tw/WebAPI.aspx/{fn}", {"pStrFundID": fund_id, "pStrDate": (q or "").replace("-", "/")})
+    return json.loads(r.get("d") or "[]")
+
+
+def fsitc_funds(ctx):
+    h = _get("https://www.fsitc.com.tw/FundDetail.aspx?ID=182").text
+    m = re.search(r'id="ContentPlaceHolder1_HiddenField_FundName" value="([^"]*)"', h)
+    fl = json.loads(html.unescape(html.unescape(m.group(1)))) if m else []
+    return {f["cETFStockCode"]: (lambda day, fid=f["cNo"]: _fsitc_hold(fid, day))
+            for f in fl if ACTIVE.match(f.get("cETFStockCode") or "")}
+
+
+def _fsitc_q(fund_id, q):
+    hd = _fsitc("Get_hd", fund_id, q)
+    a = _fsitc("Get_BuySellA", fund_id, q)
+    nav = next((_f(x.get("B", "").replace("TWD", "")) for x in a if x.get("A") == "基金淨資產價值(元)"), None)
+    items, day = {}, None
+    for x in hd:
+        if x.get("group") != "1":
+            continue
+        c, sh, w = (x.get("A") or "").strip(), _f(x.get("D")), _f(x.get("C"))
+        if c and sh:
+            items[c] = [(x.get("B") or "").strip(), sh, w * nav / 100 if w is not None and nav else None]
+            day = x.get("sdate") or day
+    return (day, items) if items and day else None
+
+
+def _fsitc_hold(fund_id, day):
+    if not day:
+        return _fsitc_q(fund_id, None)
+    for k in range(1, 6):
+        r = _fsitc_q(fund_id, _plus(day, k))
+        if r and r[0] == day:
+            return r
+        if r and r[0] > day:
+            return None
+    return None
+
+
+# ---------------------------------------------------------------- 永豐（申購買回清單頁；hDate 是申購買回日，頁面上有「資料日期」）
+def sinopac_funds(ctx):
+    h = _get("https://sitc.sinopac.com/SinopacEtfs/Etfs/Pcf").text
+    codes = set(re.findall(r'<option value="(00\d{3}A)"', h))
+    return {c: (lambda day, c=c: _sinopac_hold(c, day)) for c in sorted(codes)}
+
+
+def _sinopac_q(code, q):
+    data = {"fundId": code, "op": ""}
+    if q:
+        data["hDate"] = q
+    for attempt in range(3):
+        try:
+            r = requests.post("https://sitc.sinopac.com/SinopacEtfs/Etfs/Pcf", headers=UA, data=data, timeout=40)
+            r.raise_for_status()
+            time.sleep(0.5)
+            break
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
+    t = re.sub(r"(\s*\|\s*)+", "|", html.unescape(re.sub(r"<[^>]+>", "|", r.text)))
+    m = re.search(r"資料日期：(\d{4}/\d\d/\d\d)", t)
+    nav = re.search(r"基金淨資產價值\(元\)\|NT\$\s*([\d,]+)", t)
+    i = t.find("|股票|證券代碼|")
+    if not m or not nav or i < 0:
+        return None
+    nav = _f(nav.group(1))
+    seg = t[i:]
+    end = re.search(r"\|(期貨|債券|基金|現金|其他)\|", seg[10:])
+    seg = seg[:end.start() + 10] if end else seg
+    items = {}
+    for c, name, sh, w in re.findall(r"\|([0-9A-Z][0-9A-Z.]{1,9})\|([^|]+)\|([\d,]+)\|([\d.]+)(?=\|)", seg):
+        items.setdefault(c, [name.strip(), _f(sh), _f(w) * nav / 100])
+    return (m.group(1).replace("/", "-"), items) if items else None
+
+
+def _sinopac_hold(code, day):
+    if not day:
+        m = re.search(r'id="hDate"[^>]*value="([\d-]+)"', _get("https://sitc.sinopac.com/SinopacEtfs/Etfs/Pcf").text)
+        return _sinopac_q(code, m.group(1)) if m else None
+    for k in range(1, 6):
+        r = _sinopac_q(code, _plus(day, k))
+        if r and r[0] == day:
+            return r
+        if r and r[0] > day:
+            return None
+    return None
+
+
+# ---------------------------------------------------------------- 聯博（AB 全球網站 API，date 就是持股日）
+def ab_funds(ctx):
+    return {c: (lambda day, c=c: _ab_hold(c, day)) for c in _by_name(ctx, "聯博")}
+
+
+def _ab_hold(code, day):
+    h = {**UA, "Origin": "https://www.abfunds.com.tw", "Referer": "https://www.abfunds.com.tw/"}
+    url = f"https://webapi.alliancebernstein.com/v2/funds/tw/zh-tw/investor/{_isin(code)}/holdings"
+    j = _get(url, headers=h, params={"date": day} if day else None).json()
+    items, hday = {}, None
+    for sec in j.get("domesticHoldings") or []:
+        if "equity" not in (sec.get("holdingCategory") or ""):
+            continue
+        a = sec.get("asOfDate") or ""
+        hday = f"{a[6:10]}-{a[0:2]}-{a[3:5]}" if len(a) == 10 else hday
+        for x in sec.get("holdings") or []:
+            c, sh = (x.get("holdingCode") or "").strip(), _f(x.get("holdingShares"))
+            if c and sh:
+                items[c] = [(x.get("holding") or "").strip(), round(sh), _f(x.get("holdingValue"))]
+    if not items or not hday or (day and hday != day):
+        return None
+    return hday, items
+
+
+# ---------------------------------------------------------------- 兆豐（ASP.NET 申購買回清單頁；查詢日期是申購買回日）
+MEGA_URL = "https://www.megafunds.com.tw/MEGA/etf/trade_pcf.aspx"
+
+
+def _mega_post(fund_id, q):
+    s = requests.Session()
+    s.headers.update(UA)
+    h = s.get(MEGA_URL, timeout=40).text
+    d = dict(re.findall(r'<input type="hidden" name="([^"]+)" id="[^"]*" value="([^"]*)"', h))
+    p = "ctl00$ContentPlaceHolder1$"
+    d.update({p + "category_id": "", p + "fund_id": fund_id})
+    r = s.post(MEGA_URL, data=d | {p + "button1": "查 詢"}, timeout=40)
+    if q:
+        d = dict(re.findall(r'<input type="hidden" name="([^"]+)" id="[^"]*" value="([^"]*)"', r.text))
+        d.update({p + "category_id": "", p + "fund_id": fund_id, p + "qdt": q.replace("-", "/"), p + "button2": "查 詢"})
+        r = s.post(MEGA_URL, data=d, timeout=40)
+    time.sleep(0.5)
+    return re.sub(r"(\s*\|\s*)+", "|", html.unescape(re.sub(r"<[^>]+>", "|", r.text)))
+
+
+def mega_funds(ctx):
+    h = _get(MEGA_URL).text
+    out = {}
+    for fid, name in re.findall(r'<option value="(\d+)">([^<]*主動[^<]*)</option>', h):
+        m = re.search(r"股票代號：(00\d{3}A)", _mega_post(fid, None))
+        if m:
+            out[m.group(1)] = (lambda day, fid=fid: _mega_hold(fid, day))
+    return out
+
+
+def _mega_q(fund_id, q):
+    t = _mega_post(fund_id, q)
+    m = re.search(r"(\d{4}/\d\d/\d\d)\s*每基數申購總價金差異額", t)
+    nav = re.search(r"基金淨資產價值\(元\)\|TWD\$\s*([\d,]+)", t)
+    i = t.find("|股票|股票代號|")
+    if not m or not nav or i < 0:
+        return None
+    nav = _f(nav.group(1))
+    items = {}
+    for c, name, sh, w in re.findall(r"\|([0-9A-Z][0-9A-Z.]{1,9})\|([^|]+)\|([\d,]+)\|([\d.]+)%", t[i:]):
+        items.setdefault(c, [name.strip(), _f(sh), _f(w) * nav / 100])
+    return (m.group(1).replace("/", "-"), items) if items else None
+
+
+def _mega_hold(fund_id, day):
+    if not day:
+        return _mega_q(fund_id, None)
+    for k in range(1, 6):
+        r = _mega_q(fund_id, _plus(day, k))
+        if r and r[0] == day:
+            return r
+        if r and r[0] > day:
+            return None
+    return None
+
+
+# ---------------------------------------------------------------- 施羅德（官網基金中心 API，只能抓最新一天）
+SCHRODERS_IDS = {"00419A": "SCHDR_F00002KHVY"}  # 施羅德基金中心的編號；新的主動式 ETF 要補在這裡
+
+
+def schroders_funds(ctx):
+    return {c: (lambda day, c=c: _schroders_hold(c) if day is None else None)
+            for c in _by_name(ctx, "施羅德") if c in SCHRODERS_IDS}
+
+
+def _schroders_hold(code):
+    h = {**UA, "Origin": "https://www.schroders.com", "Referer": "https://www.schroders.com/"}
+    j = _get("https://fev2-vite.schdr.eu-central-1.isgdigital.com/api/v1/getEtfPcfAndFundHoldings", headers=h,
+             params={"isin": _isin(code), "externalId": SCHRODERS_IDS[code], "location": "tw", "channel": "etf",
+                     "language": "zh-tw"}).json()
+    sec = j.get("fxPcfSubscriptionRedemptionSection") or {}
+    a = next((i.get("asOfDate") for i in (sec.get("subscriptionRedemption") or {}).get("items") or []
+              if i.get("attribute") == "netAssets"), None) or ""
+    txt = lambda v: re.sub(r"<[^>]+>", "", html.unescape(str(v))).strip()
+    items = {}
+    for g in (sec.get("holdings") or {}).get("groups") or []:
+        if txt(g.get("title")) != "股票":
+            continue
+        for row in g.get("rows") or []:
+            row = [txt(x) for x in row]
+            c, sh = row[0].split(".")[0], _f(row[2])
+            if c and sh:
+                items[c] = [row[1], sh, _f(row[3])]
+    if not items or len(a) != 10:
+        return None
+    return f"{a[6:10]}-{a[3:5]}-{a[0:2]}", items
+
+
 # 投信名稱、取得基金清單的函式、能不能抓過去日期
 ISSUERS = [("統一", ezmoney_funds, False), ("復華", fhtrust_funds, True), ("群益", capital_funds, True),
            ("野村", nomura_funds, True), ("元大", yuanta_funds, True), ("國泰", cathay_funds, True),
-           ("富邦", fubon_funds, True), ("凱基", kgi_funds, False), ("安聯", allianz_funds, False)]
+           ("富邦", fubon_funds, True), ("凱基", kgi_funds, False), ("安聯", allianz_funds, False),
+           ("台新", tsit_funds, True), ("摩根", jpm_funds, False),
+           ("第一金", fsitc_funds, True), ("永豐", sinopac_funds, True),
+           ("聯博", ab_funds, True), ("兆豐", mega_funds, True),
+           ("施羅德", schroders_funds, False)]
 
 
 # ---------------------------------------------------------------- 快取與計算
@@ -401,7 +688,7 @@ def build(tw, days, active_codes, names, safe, progress=print, sizes=None):
     warn_stale = []
     etf, covered, issuers = {}, [], []
     for issuer, lister, history in ISSUERS:
-        funds = safe(f"{issuer}投信 基金清單", lambda lister=lister: lister({"names": names, "sizes": sizes or {}}), {}) or {}
+        funds = safe(f"{issuer}投信 基金清單", lambda lister=lister: lister({"names": names, "sizes": sizes or {}, "days": days}), {}) or {}
         funds = {c: fn for c, fn in funds.items() if c in active_codes}
         if funds:
             issuers.append(issuer)
