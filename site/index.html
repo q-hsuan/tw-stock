@@ -144,7 +144,9 @@
   td.n { text-align: right; }
   th.sorted::after { content: " ▾"; } th.sorted.asc::after { content: " ▴"; }
   .code { color: var(--faint); font-size: calc(11.5px * var(--fs)); margin-left: 4px; }
-  .up { color: var(--up); } .down { color: var(--down); }
+  .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--faint); }
+  .ar { font-weight: 700; white-space: nowrap; }
+  .tile .d.up { color: var(--up); } .tile .d.down { color: var(--down); }
 
   /* ---------- 圖表 ---------- */
   .chart { position: relative; padding: 6px 6px 2px; }
@@ -211,8 +213,16 @@ applyFs();
 if (!TABS.some(t => t[0] === TAB)) TAB = "ov";
 
 /* 文字值裡的「｜」拆成可換行的小段 */
+/* 漲跌上色：紅＝增加／上漲，綠＝減少／下跌，0＝灰。指數的日漲跌另加 ▲▼ */
+const arrow = html => html.replace(/（([+−])(\d[\d.,]*)%）/, (_, sg, v) => {
+  if (+v.replace(/,/g, "") === 0) return `（<span class="ar flat">${v}%</span>）`;
+  return `（<span class="ar ${sg === "+" ? "up" : "down"}">${sg === "+" ? "▲" : "▼"} ${v}%</span>）`;
+});
+const paint = html => html.replace(/(^|[\s（(｜、>])([+−])(\d[\d,]*(?:\.\d+)?)(%|bp)?/g, (_, pre, sg, v, u = "") =>
+  `${pre}<span class="${+v.replace(/,/g, "") === 0 ? "flat" : sg === "+" ? "up" : "down"}">${sg}${v}${u}</span>`);
+const IDX = ["櫃買", "費半", "那指 100"];
 const val = v => minus(v).split("｜").map(esc).map(s => `<span>${s}</span>`).join('<span class="sep">｜</span>');
-const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${val(v)}</div>`).join("")}</div>`;
+const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${paint(IDX.includes(k) ? arrow(val(v)) : val(v))}</div>`).join("")}</div>`;
 const box = (title, sub, body) => `<div class="card"><h4>${title}${sub ? `<small>${sub}</small>` : ""}</h4>${body}</div>`;
 
 /* ---------- 總覽 ---------- */
@@ -223,14 +233,15 @@ function tiles() {
   const m = INDEX[i]?.metrics || {}, p = gap <= 5 ? INDEX[i - 1]?.metrics || {} : {};
   const d = (a, b) => a != null && b != null ? a - b : null;
   const t = (k, v, delta) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d ${delta[1] ?? ""}">${delta[0]}</div></div>`;
+  const ar = x => Math.abs(x) < 0.005 ? "0.00%" : (x > 0 ? "▲ " : "▼ ") + Math.abs(x).toFixed(2) + "%";
   const chg = (a, b, f) => { const x = d(a, b); return [x == null ? "前日 —" : f(x), tone(x)]; };
   return `<div class="tiles">
-    ${t("加權", num(m.taiex), chg(m.taiex, p.taiex, x => pct(x / p.taiex * 100, 2)))}
+    ${t("加權", num(m.taiex), chg(m.taiex, p.taiex, x => ar(x / p.taiex * 100)))}
     ${t("距高點", pct(m.dd), chg(m.dd, p.dd, x => (x > 0 ? "+" : "−") + Math.abs(x).toFixed(1) + " 點")).replace(/>前日 —</, `>自 ${md(DATA.path.peak_day)} 高點<`)}
     ${t("融資餘額", num(m.margin_yi) + "<small> 億</small>", chg(m.margin_yi, p.margin_yi, x => num(x, 0, true) + " 億"))}
-    ${t("外資現貨", num(m.foreign_yi, 0, true) + "<small> 億</small>", ["今日買賣超", tone(m.foreign_yi)])}
+    ${t("外資現貨", `<span class="${tone(m.foreign_yi)}">${num(m.foreign_yi, 0, true)}</span><small> 億</small>`, ["今日買賣超", ""])}
     ${t("外資期貨淨OI", num(m.futures_oi), chg(m.futures_oi, p.futures_oi, x => num(x, 0, true) + " 口"))}
-    ${t("費半", num(m.sox), chg(m.sox, p.sox, x => pct(x / p.sox * 100, 2)))}
+    ${t("費半", num(m.sox), chg(m.sox, p.sox, x => ar(x / p.sox * 100)))}
   </div>`;
 }
 function scenarioCard(s, hot) {
@@ -248,7 +259,7 @@ function paneOverview(d) {
       <section class="headline">
         <h2>${h.key === "?" ? "" : "情境 " + h.key + "："}${esc(h.title)}</h2>
         <div class="counts">${cnt("A", "去槓桿")}${cnt("B", "震盪")}${cnt("C", "收復")}${h.alert ? `<span class="alert">${esc(h.alert)}</span>` : ""}</div>
-        <div class="sum num">${esc(minus(h.summary))}</div>
+        <div class="sum num">${paint(arrow(esc(minus(h.summary))))}</div>
       </section>
       ${tiles()}
     </div>
