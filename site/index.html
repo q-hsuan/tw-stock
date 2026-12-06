@@ -654,7 +654,7 @@ function render(d) {
     ov: paneOverview(d),
     july: paneJuly(d),
     chips: `<div class="cols c2">${box("籌碼", "", kv(d.chips))}${box("技術與寬度", "", kv(d.tech))}</div>
-      <p class="note">美元台幣＝期交所每日美元／新台幣參考匯率；漲跌家數＝上市＋上櫃普通股；前 100 大＝高點日市值前 100；
+      <p class="note">美元台幣＝期交所每日美元／新台幣參考匯率；漲跌家數與自高點個股＝上市＋上櫃全部證券（含 ETF，不含權證）；前 100 大＝高點日上市成交值前 100 名；
       ADR 溢價＝TSM×匯率÷5 對台積電收盤。</p>`,
     us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}</div>`,
     w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,

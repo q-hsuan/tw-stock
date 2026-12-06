@@ -58,11 +58,11 @@ def _get(host_key, url, *, method="get", data=None, as_text=False, encoding=None
             time.sleep(3 * (attempt + 1))
 
 
-def _cached(name, key, fetch, permanent):
-    """permanent=True 時存檔；fetch 回傳 None 表示當天沒資料(不存)。"""
+def _cached(name, key, fetch, permanent, refresh=False):
+    """permanent=True 時存檔；fetch 回傳 None 表示當天沒資料(不存)。refresh=True 時重抓(證交所晚上會修正數字)。"""
     CACHE.mkdir(exist_ok=True)
     path = CACHE / f"{name}_{key}.json"
-    if path.exists():
+    if path.exists() and not refresh:
         return json.loads(path.read_text(encoding="utf-8"))
     val = fetch()
     if val is not None and permanent:
@@ -113,7 +113,7 @@ def tpex_index_month(y, m, today):
     return _cached("tpex_idx", f"{y}{m:02d}", fetch, past)
 
 
-def twse_institutional(d):
+def twse_institutional(d, refresh=False):
     """三大法人買賣金額(元)：外資、投信。"""
     def fetch():
         j = _get("twse", f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={d:%Y%m%d}&type=day&response=json")
@@ -126,7 +126,7 @@ def twse_institutional(d):
             elif r[0] == "投信":
                 out["trust"] = _num(r[3])
         return out
-    return _cached("twse_inst", f"{d:%Y%m%d}", fetch, True)
+    return _cached("twse_inst", f"{d:%Y%m%d}", fetch, True, refresh)
 
 
 def twse_margin(d):
@@ -142,54 +142,45 @@ def twse_margin(d):
     return _cached("twse_margin", f"{d:%Y%m%d}", fetch, True)
 
 
-def breadth(d):
-    """上市股票 + 上櫃股票 漲跌家數。"""
-    def fetch():
-        j = _get("twse", f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d:%Y%m%d}&type=MS&response=json")
-        up = down = None
-        for t in j.get("tables") or []:
-            if t.get("title") == "漲跌證券數合計":
-                for r in t["data"]:
-                    if r[0].startswith("上漲"):
-                        up = _num(r[2])
-                    elif r[0].startswith("下跌"):
-                        down = _num(r[2])
-        if up is None:
-            return None
-        k = _get("tpex", f"https://www.tpex.org.tw/www/zh-tw/afterTrading/highlight?date={d:%Y/%m/%d}&response=json")
-        rows = (k.get("tables") or [{}])[0].get("data") or []
-        if not rows:
-            return None
-        return {"up": up + _num(rows[0][7]), "down": down + _num(rows[0][9])}
-    return _cached("breadth", f"{d:%Y%m%d}", fetch, True)
+WARRANT = re.compile(r"(?!00)(0[3-9]\d{4}[A-Z]?|\d{5}[A-Z]?|7\d{5}[A-Z]?)")  # 權證、牛熊證；00 開頭是 ETF
 
 
-def all_closes(d):
-    """全部上市 + 上櫃普通股 收盤價與發行股數(算市值用)。{代號: [收盤, 股數]}"""
+def securities(d):
+    """上市 + 上櫃全部證券(股票、ETF、特別股、TDR、ETN，不含權證)。
+    {代號: [市場 L/O, 收盤, 成交金額(元), 漲跌 1/-1/0]}；沒成交的收盤是 None。"""
     def fetch():
         out = {}
-        j = _get("twse", f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d:%Y%m%d}&type=ALLBUT0999&response=json")
+        j = _get("twse", f"https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?date={d:%Y%m%d}&type=ALL&response=json")
         for t in j.get("tables") or []:
-            if (t.get("title") or "").find("每日收盤行情") >= 0:
+            if "每日收盤行情" in (t.get("title") or ""):
                 for r in t["data"]:
-                    if re.fullmatch(r"[1-9]\d{3}", r[0]) and _num(r[8]):
-                        out[r[0]] = [_num(r[8]), None]
+                    c = r[0].strip()
+                    if WARRANT.fullmatch(c):
+                        continue
+                    sign = re.sub(r"<[^>]+>", "", r[9])
+                    out[c] = ["L", _num(r[8]), _num(r[4]), 1 if "+" in sign else -1 if "-" in sign else 0]
         if not out:
             return None
         k = _get("tpex", f"https://www.tpex.org.tw/www/zh-tw/afterTrading/dailyQuotes?date={d:%Y/%m/%d}&response=json")
+        n = 0
         for t in k.get("tables") or []:
             for r in t.get("data") or []:
-                if re.fullmatch(r"[1-9]\d{3}", r[0]) and _num(r[2]):
-                    out[r[0]] = [_num(r[2]), _num(r[15])]
-        return out
-    return _cached("closes", f"{d:%Y%m%d}", fetch, True)
+                c = r[0].strip()
+                if WARRANT.fullmatch(c):
+                    continue
+                v = _num(r[3])
+                out[c] = ["O", _num(r[2]), _num(r[9]), 1 if v and v > 0 else -1 if v and v < 0 else 0]
+                n += 1
+        return out if n else None
+    return _cached("secs", f"{d:%Y%m%d}", fetch, True)
 
 
-def twse_shares(today):
-    def fetch():
-        rows = _get("twse", "https://openapi.twse.com.tw/v1/opendata/t187ap03_L")
-        return {r["公司代號"]: _num(r.get("已發行普通股數或TDR原股發行股數")) for r in rows}
-    return _cached("twse_shares", f"{today:%Y%m}", fetch, True)
+def breadth(d):
+    """漲跌家數：上市 + 上櫃全部證券(不含權證)，和 PDF 相同；沒成交的不算(PDF 把櫃買沒成交的算成下跌)。"""
+    s = securities(d)
+    if not s:
+        return None
+    return {"up": sum(1 for v in s.values() if v[3] > 0), "down": sum(1 for v in s.values() if v[3] < 0)}
 
 
 def twse_foreign_by_stock(d):
@@ -350,7 +341,9 @@ def build(progress=None, as_of=None):
     # ---- 三大法人 ----
     _log(progress, "三大法人買賣超…")
     inst_days = days[max(0, min(peak_i + 1, t - 14)):]
-    inst = {d: safe(f"三大法人 {d}", lambda d=d: twse_institutional(date.fromisoformat(d))) for d in inst_days}
+    # 最近 3 個交易日每次重抓：證交所當天稍晚會修正外資、投信金額
+    inst = {d: safe(f"三大法人 {d}", lambda d=d: twse_institutional(date.fromisoformat(d), refresh=d in days[-3:]))
+            for d in inst_days}
     foreign = [(inst[d] or {}).get("foreign") for d in inst_days]
     f_today = foreign[-1]
     f_3d = sum(x for x in foreign[-3:] if x is not None)
@@ -402,20 +395,17 @@ def build(progress=None, as_of=None):
 
     # ---- 個股自高點中位數 ----
     _log(progress, "全市場個股自高點報酬…")
-    c_peak = safe("個股收盤(高點日)", lambda: all_closes(date.fromisoformat(peak_day)))
-    c_now = safe("個股收盤(今日)", lambda: all_closes(tw_d))
-    shares = safe("上市發行股數", lambda: twse_shares(today)) or {}
+    # 和 PDF 相同：全部證券(含 ETF，不含權證)的中位數；前 100 大＝高點日上市成交值前 100 名，其餘＝其他全部
+    c_peak = safe("個股收盤(高點日)", lambda: securities(date.fromisoformat(peak_day)))
+    c_now = safe("個股收盤(今日)", lambda: securities(tw_d))
     med_all = med_top = med_rest = None
     if c_peak and c_now:
-        rets = []
-        for code, (p0, sh) in c_peak.items():
-            if code in c_now:
-                sh = sh or shares.get(code)
-                rets.append((p0 * (sh or 0), pct(c_now[code][0], p0)))
-        rets.sort(key=lambda x: -x[0])
-        med_all = statistics.median(r for _, r in rets)
-        med_top = statistics.median(r for _, r in rets[:100])
-        med_rest = statistics.median(r for _, r in rets[100:])
+        rets = {c: pct(c_now[c][1], v[1]) for c, v in c_peak.items() if v[1] and c in c_now and c_now[c][1]}
+        top = sorted((c for c in rets if c_peak[c][0] == "L"), key=lambda c: -(c_peak[c][2] or 0))[:100]
+        top_set = set(top)
+        med_all = statistics.median(rets.values())
+        med_top = statistics.median(rets[c] for c in top)
+        med_rest = statistics.median(r for c, r in rets.items() if c not in top_set)
 
     # ---- 台指期外資未平倉 ----
     _log(progress, "台指期外資未平倉…")
@@ -476,7 +466,7 @@ def build(progress=None, as_of=None):
     twd_since = (fx_peak / fx_last - 1) * 100 if fx_last and fx_peak else None
 
     tsmc = safe("台積電", lambda: tws(raw, "2330.TW")) if raw is not None else None
-    tsmc_last = (c_now or {}).get("2330", [None])[0] or last_of(tsmc)
+    tsmc_last = (c_now or {}).get("2330", [None, None])[1] or last_of(tsmc)
     tsmc_ma100 = ma(tsmc, 100) if tsmc is not None else None
     tsm_adr = last_of(U.get("TSM"))
     adr_prem = pct(tsm_adr * fx_last / 5, tsmc_last) if tsm_adr and fx_last and tsmc_last else None
