@@ -188,14 +188,10 @@
   .lnk { font: inherit; font-size: calc(13px * var(--fs)); background: none; border: 1px solid var(--line); border-radius: 8px;
          color: var(--muted); padding: 5px 10px; cursor: pointer; }
   .lnk.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-  .olist { list-style: none; margin: 0; padding: 0; }
-  .olist li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); }
-  .olist li:first-child { border-top: 0; }
-  .olist .nm2 { flex: 1; min-width: 0; }
-  .olist button { font: inherit; font-size: calc(16px * var(--fs)); width: 2.2em; height: 2.2em; border: 1px solid var(--line);
-                  border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; }
-  .olist button:disabled { opacity: .3; cursor: default; }
-  .olist button.rm { color: var(--muted); }
+  .wbar .lnk, #wgt tbody tr { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .wbar .lnk.hold { outline: 2px solid #e0a100; }
+  #wgt tbody tr.drag { background: var(--bg); box-shadow: 0 2px 10px rgba(0,0,0,.25); position: relative; z-index: 2; }
+  #wgt tbody tr.drag td { background: transparent; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
   .chips button { font: inherit; font-size: calc(13.5px * var(--fs)); border: 1px solid var(--line); background: var(--card); color: var(--fg);
                   border-radius: 8px; padding: 5px 10px; cursor: pointer; }
@@ -470,7 +466,7 @@ if (!Array.isArray(GROUPS) || GROUPS.length !== 5) {
   const old = JSON.parse(localStorage.getItem("watch") || "[]");
   GROUPS = [1, 2, 3, 4, 5].map(i => ({ name: `群組 ${i}`, codes: i === 1 ? old : [] }));
 }
-let WG = Math.min(4, Math.max(0, +localStorage.getItem("wg") || 0)), WEDIT = false, Q = "";
+let WG = Math.min(4, Math.max(0, +localStorage.getItem("wg") || 0)), Q = "";
 const WATCH = () => GROUPS[WG].codes;
 const saveGroups = () => { localStorage.setItem("wgroups", JSON.stringify(GROUPS)); localStorage.setItem("wg", WG); };
 const COMMON = ["2330", "2317", "2454", "2308", "2382", "2412", "2881", "2882", "2891", "3711", "0050", "00981A"];
@@ -622,14 +618,14 @@ const etfCell = c => {
 
 function stockRow(s) {
   const [c, name, close, chg, mkt, f0, f5, t0, t5] = s, p = stockPct(close, chg), on = WATCH().includes(c);
-  return `<tr><td class="nm"><button class="star ${on ? "on" : ""}" data-star="${c}" aria-label="${on ? "移出自選" : "加入自選"}">${on ? "★" : "☆"}</button>
+  return `<tr data-c="${c}"><td class="nm"><button class="star ${on ? "on" : ""}" data-star="${c}" aria-label="${on ? "移出自選" : "加入自選"}">${on ? "★" : "☆"}</button>
       ${esc(name)}<span class="code">${c}</span></td>
     <td class="n"><b>${num(close, close < 100 ? 2 : 1)}</b></td>
     <td class="n"><span class="ar ${cls(p)}">${p > 0 ? "▲" : p < 0 ? "▼" : ""} ${Math.abs(p).toFixed(2)}%</span></td>
     <td class="n ${cls(f0)}">${num(f0, 0, true)}</td><td class="n ${cls(f5)}">${num(f5, 0, true)}</td>
     <td class="n ${cls(t0)}">${num(t0, 0, true)}</td><td class="n ${cls(t5)}">${num(t5, 0, true)}</td>${etfCell(c)}</tr>`;
 }
-const stockTable = list => `<div class="card tbl"><table><thead><tr><th style="text-align:left">名稱</th><th>收盤</th><th>漲跌</th>
+const stockTable = (list, id = "") => `<div class="card tbl"><table${id ? ` id="${id}"` : ""}><thead><tr><th style="text-align:left">名稱</th><th>收盤</th><th>漲跌</th>
   <th>外資今日</th><th>外資5日</th><th>投信今日</th><th>投信5日</th><th>主動ETF持有</th></tr></thead><tbody>${list.map(stockRow).join("")}</tbody></table></div>`;
 function searchResults() {
   const q = Q.trim().toUpperCase();
@@ -647,15 +643,9 @@ function paneWatch() {
     <div id="sr">${searchResults()}</div>
     <div class="wbar">${GROUPS.map((g, i) =>
       `<button data-wg="${i}" class="lnk ${i === WG ? "on" : ""}">${esc(g.name)}（${g.codes.length}）</button>`).join("")}</div>
-    <div class="wbar" style="margin-top:0"><button class="lnk" data-wren>改名「${esc(GROUPS[WG].name)}」</button>
-      ${mine.length > 1 || WEDIT ? `<button class="lnk ${WEDIT ? "on" : ""}" data-wedit>${WEDIT ? "完成" : "調整順序"}</button>` : ""}</div>
     ${!mine.length ? `<p class="hint">這個群組還沒有股票。用上面的搜尋，或點下面的常見股加入。自選清單存在這支手機（或這台電腦）裡。</p>`
-      : WEDIT ? `<div class="card"><ul class="olist">${mine.map((s, i) => `<li>
-          <span class="nm2">${esc(s[1])}<span class="code">${s[0]}</span></span>
-          <button data-mv="${i}" data-d="-1" ${i ? "" : "disabled"} aria-label="上移">↑</button>
-          <button data-mv="${i}" data-d="1" ${i < mine.length - 1 ? "" : "disabled"} aria-label="下移">↓</button>
-          <button class="rm" data-star="${s[0]}" aria-label="移出群組">✕</button></li>`).join("")}</ul></div>`
-      : stockTable(mine)}
+      : stockTable(mine, "wgt")}
+    <p class="hint">長按群組名稱可以改名；長按股票再上下拖，可以調整順序。</p>
     <div class="sect">常見股</div>
     <div class="chips">${COMMON.filter(c => by[c] && !WATCH().includes(c)).map(c => `<button data-add="${c}">＋ ${esc(names(c))}</button>`).join("")}</div>
     <p class="hint">張數＝買賣超張數；5 日＝${md(MKT.inst_days[0])}～${md(MKT.inst_days.at(-1))}。
@@ -773,25 +763,7 @@ document.addEventListener("click", e => {
     return;
   }
   const wg = e.target.closest("[data-wg]");
-  if (wg) { WG = +wg.dataset.wg; WEDIT = false; saveGroups(); return renderMkt("watch"); }
-  if (e.target.closest("[data-wren]")) {
-    const n = prompt("群組名稱", GROUPS[WG].name);
-    if (n != null && n.trim()) { GROUPS[WG].name = n.trim().slice(0, 12); saveGroups(); renderMkt("watch"); }
-    return;
-  }
-  if (e.target.closest("[data-wedit]")) { WEDIT = !WEDIT; return renderMkt("watch"); }
-  const mv = e.target.closest("[data-mv]");
-  if (mv) {
-    /* 依畫面上的順序搬動（畫面只列出有資料的代號），再寫回群組 */
-    const by = new Set(MKT.stocks.map(s => s[0]));
-    const shown = WATCH().filter(c => by.has(c)), i = +mv.dataset.mv, j = i + +mv.dataset.d;
-    if (j < 0 || j >= shown.length) return;
-    [shown[i], shown[j]] = [shown[j], shown[i]];
-    GROUPS[WG].codes = [...shown, ...WATCH().filter(c => !by.has(c))];
-    saveGroups();
-    const y = scrollY; renderMkt("watch"); scrollTo(0, y);
-    return;
-  }
+  if (wg) { WG = +wg.dataset.wg; saveGroups(); return renderMkt("watch"); }
   const th = e.target.closest("#wt th");
   if (th) {
     const k = th.dataset.k;
@@ -799,6 +771,56 @@ document.addEventListener("click", e => {
     $("#wt").innerHTML = weights(DATA.weights);
   }
 });
+/* 長按：自選群組名稱＝改名；自選股票列＝上下拖移排序 */
+let LP = null, noClick = false, lastTouch = 0;
+function renameGroup(i) {
+  const n = prompt("群組名稱", GROUPS[i].name);
+  if (n != null && n.trim()) GROUPS[i].name = n.trim().slice(0, 12);
+  WG = i; saveGroups(); renderMkt("watch");
+}
+function lpStart(e, x, y) {
+  const g = e.target.closest(".wbar [data-wg]"), row = e.target.closest("#wgt tbody tr");
+  if ((!g && !row) || e.target.closest(".star")) return;
+  LP = { x, y, g, row, on: false, t: setTimeout(() => {
+    LP.on = true;
+    (g || row).classList.add(g ? "hold" : "drag");
+    navigator.vibrate?.(15);
+  }, 350) };
+}
+function lpMove(e, x, y) {
+  if (!LP) return;
+  if (!LP.on) { if (Math.hypot(x - LP.x, y - LP.y) > 8) { clearTimeout(LP.t); LP = null; } return; }
+  e.preventDefault();
+  if (!LP.row) return;
+  if (y < 50) scrollBy(0, -10); else if (y > innerHeight - 50) scrollBy(0, 10);
+  const tb = LP.row.parentNode;
+  for (const r of tb.children) {
+    if (r === LP.row) continue;
+    const b = r.getBoundingClientRect();
+    if (y >= b.top && y <= b.bottom) { tb.insertBefore(LP.row, y < b.top + b.height / 2 ? r : r.nextSibling); break; }
+  }
+}
+function lpEnd() {
+  if (!LP) return;
+  clearTimeout(LP.t);
+  const { on, g, row } = LP; LP = null;
+  if (!on) return;
+  noClick = true; setTimeout(() => noClick = false, 500);
+  if (g) { g.classList.remove("hold"); return renameGroup(+g.dataset.wg); }
+  const shown = [...row.parentNode.children].map(r => r.dataset.c);
+  GROUPS[WG].codes = [...shown, ...WATCH().filter(c => !shown.includes(c))];
+  saveGroups();
+  const y = scrollY; renderMkt("watch"); scrollTo(0, y);
+}
+document.addEventListener("touchstart", e => { lastTouch = Date.now(); lpStart(e, e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+document.addEventListener("touchmove", e => lpMove(e, e.touches[0].clientX, e.touches[0].clientY), { passive: false });
+document.addEventListener("touchend", lpEnd);
+document.addEventListener("touchcancel", lpEnd);
+document.addEventListener("mousedown", e => { if (e.button === 0 && Date.now() - lastTouch > 800) lpStart(e, e.clientX, e.clientY); });
+document.addEventListener("mousemove", e => { if (LP) lpMove(e, e.clientX, e.clientY); });
+document.addEventListener("mouseup", () => { if (Date.now() - lastTouch > 800) lpEnd(); });
+document.addEventListener("click", e => { if (noClick) { noClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener("contextmenu", e => { if (e.target.closest(".wbar [data-wg], #wgt tbody tr")) e.preventDefault(); });
 /* 手機左右滑動切換分頁（圖表與表格內的滑動不算） */
 let sx = null, sy = null;
 document.addEventListener("touchstart", e => {
