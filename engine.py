@@ -364,7 +364,8 @@ def build(progress=None, as_of=None):
     marg = {d: safe(f"融資 {d}", lambda d=d: twse_margin(date.fromisoformat(d))) for d in mdays}
     m_today = marg[tw]["bal"] if marg.get(tw) else None
     m_chg1 = marg[tw]["bal"] - marg[tw]["prev"] if marg.get(tw) else None
-    m_chg3 = sum(marg[d]["bal"] - marg[d]["prev"] for d in days[-3:] if marg.get(d))
+    m_chg3 = (sum(marg[d]["bal"] - marg[d]["prev"] for d in days[-3:] if marg.get(d))
+              if marg.get(tw) else None)  # 融資約 21:00 才公布；下午那次先留空
     m_peak = (marg.get(peak_day) or {}).get("bal")
     m_since_peak = pct(m_today, m_peak)
 

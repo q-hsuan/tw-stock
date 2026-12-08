@@ -313,7 +313,7 @@ function paneOverview(d) {
     <div class="cols c3 scen">${d.scenarios.map(s => scenarioCard(s, s.key === h.key)).join("")}</div>
     <p class="hint">紅色＝條件成立（亮）。點任一格可看門檻。A 亮 ≥4 啟動、≥2 警戒；C 亮 ≥3 收復；B 亮 ≥3 震盪。</p>
     <p class="dates">資料日期：${esc(d.data_dates)}　計算時間 ${esc(d.generated_at)}</p>
-    <p class="note">資料來源：證交所、櫃買中心、期交所、Yahoo Finance。每個平日 21:50 更新台股，隔天 07:07 補上美股收盤
+    <p class="note">資料來源：證交所、櫃買中心、期交所、Yahoo Finance。每個平日 17:00 先更新台股（融資約 21:00 公布，21:30 再補齊），隔天 07:15 補上美股收盤
     （GitHub 排程有時會延後，另有備援時段）。歷史日期以目前門檻回算。<br>
     <b>門檻是自訂觀察線，不是回測過的訊號，不構成投資建議。</b></p>
     ${d.warnings?.length ? `<div class="warn">⚠ ${d.warnings.map(esc).join("<br>⚠ ")}</div>` : ""}`;
@@ -691,13 +691,13 @@ function setTab(k) {
   $("#tabs .on")?.scrollIntoView({ inline: "nearest", block: "nearest" });
   window.scrollTo(0, 0);
 }
-/* 下一次自動更新（台灣時間）：平日 21:50；週二～週六 07:07 補美股 */
+/* 下一次自動更新（台灣時間）：平日 17:00、21:30；週二～週六 07:15 補美股 */
 function nextUpdate() {
   const now = new Date(Date.now() + 8 * 3600e3);  // 用 UTC getter 讀台灣時間
   const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   for (let k = 0; k < 8; k++) {
     const day = new Date(base + k * 864e5), wd = day.getUTCDay();
-    for (const [h, m, ok] of [[7, 7, wd >= 2 && wd <= 6], [21, 50, wd >= 1 && wd <= 5]]) {
+    for (const [h, m, ok] of [[7, 15, wd >= 2 && wd <= 6], [17, 0, wd >= 1 && wd <= 5], [21, 30, wd >= 1 && wd <= 5]]) {
       const t = new Date(day.getTime() + (h * 60 + m) * 60e3);
       if (ok && t > now) {
         const hm = `${h}:${String(m).padStart(2, "0")}`;

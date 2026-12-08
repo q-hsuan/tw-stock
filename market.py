@@ -53,7 +53,7 @@ def quotes(d):
     return _cached("quotes", f"{d:%Y%m%d}", fetch, True)
 
 
-def institutional(d):
+def institutional(d, refresh=False):
     """上市 + 上櫃 個股 外資、投信 買賣超（股）{代號: [外資, 投信]}。"""
     def fetch():
         out = {}
@@ -71,7 +71,7 @@ def institutional(d):
         for r in rows:
             out[r[0].strip()] = [_num(r[10]) or 0, _num(r[13]) or 0]
         return out
-    return _cached("inst", f"{d:%Y%m%d}", fetch, True)
+    return _cached("inst", f"{d:%Y%m%d}", fetch, True, refresh)
 
 
 def etf_nav():
@@ -163,7 +163,7 @@ def build(progress=print):
     progress("… 法人買賣超（近 5 日）")
     inst = {}
     for d in days[-5:]:
-        v = safe(f"法人買賣超 {d}", lambda d=d: institutional(date.fromisoformat(d)))
+        v = safe(f"法人買賣超 {d}", lambda d=d: institutional(date.fromisoformat(d), refresh=d == tw))  # 最新一天晚上會修正，重抓
         if v:
             inst[d] = v
     inst_today = inst.get(tw, {})
