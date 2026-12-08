@@ -28,6 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main          # 排隊等到的那次要從最新的 main 開始，不然會跟前一次的提交衝突
           fetch-depth: 0
 
       - name: 判斷要不要重新抓資料
@@ -63,7 +64,7 @@ jobs:
           git add site/data cache
           if ! git diff --cached --quiet; then
             git commit -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
-            git pull --rebase origin main
+            git pull --rebase -X theirs origin main   # 同一份資料檔衝突時，以這次剛算的為準
             git push origin HEAD:main
           fi
 
