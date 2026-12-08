@@ -184,6 +184,18 @@
             border-radius: 10px; background: var(--card); color: var(--fg); margin-bottom: 8px; }
   .star { font: inherit; font-size: calc(18px * var(--fs)); background: none; border: 0; cursor: pointer; color: var(--faint); padding: 0 4px; line-height: 1; }
   .star.on { color: #e0a100; }
+  .wbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 8px; }
+  .lnk { font: inherit; font-size: calc(13px * var(--fs)); background: none; border: 1px solid var(--line); border-radius: 8px;
+         color: var(--muted); padding: 5px 10px; cursor: pointer; }
+  .lnk.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .olist { list-style: none; margin: 0; padding: 0; }
+  .olist li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--line); }
+  .olist li:first-child { border-top: 0; }
+  .olist .nm2 { flex: 1; min-width: 0; }
+  .olist button { font: inherit; font-size: calc(16px * var(--fs)); width: 2.2em; height: 2.2em; border: 1px solid var(--line);
+                  border-radius: 8px; background: var(--card); color: var(--fg); cursor: pointer; }
+  .olist button:disabled { opacity: .3; cursor: default; }
+  .olist button.rm { color: var(--muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
   .chips button { font: inherit; font-size: calc(13.5px * var(--fs)); border: 1px solid var(--line); background: var(--card); color: var(--fg);
                   border-radius: 8px; padding: 5px 10px; cursor: pointer; }
@@ -452,7 +464,15 @@ const ui = JSON.parse(localStorage.getItem("ui") || "{}");
 ui.etf ??= "quote"; ui.who ??= "foreign"; ui.side ??= "buy"; ui.per ??= "1"; ui.hs ??= "buy";
 ui.es ??= { quote: { k: "size", asc: false }, div: { k: "yield", asc: false }, ret: { k: "m1", asc: false } };
 const saveUi = () => localStorage.setItem("ui", JSON.stringify(ui));
-let WATCH = JSON.parse(localStorage.getItem("watch") || "[]"), Q = "";
+/* 自選分 5 個群組，可改名、可調順序；舊版的單一清單自動放進第 1 組 */
+let GROUPS = JSON.parse(localStorage.getItem("wgroups") || "null");
+if (!Array.isArray(GROUPS) || GROUPS.length !== 5) {
+  const old = JSON.parse(localStorage.getItem("watch") || "[]");
+  GROUPS = [1, 2, 3, 4, 5].map(i => ({ name: `群組 ${i}`, codes: i === 1 ? old : [] }));
+}
+let WG = Math.min(4, Math.max(0, +localStorage.getItem("wg") || 0)), WEDIT = false, Q = "";
+const WATCH = () => GROUPS[WG].codes;
+const saveGroups = () => { localStorage.setItem("wgroups", JSON.stringify(GROUPS)); localStorage.setItem("wg", WG); };
 const COMMON = ["2330", "2317", "2454", "2308", "2382", "2412", "2881", "2882", "2891", "3711", "0050", "00981A"];
 const seg = (key, opts) => `<div class="seg">${opts.map(([v, t]) =>
   `<button data-seg="${key}" data-v="${v}" class="${ui[key] === v ? "on" : ""}">${t}</button>`).join("")}</div>`;
@@ -601,7 +621,7 @@ const etfCell = c => {
 };
 
 function stockRow(s) {
-  const [c, name, close, chg, mkt, f0, f5, t0, t5] = s, p = stockPct(close, chg), on = WATCH.includes(c);
+  const [c, name, close, chg, mkt, f0, f5, t0, t5] = s, p = stockPct(close, chg), on = WATCH().includes(c);
   return `<tr><td class="nm"><button class="star ${on ? "on" : ""}" data-star="${c}" aria-label="${on ? "移出自選" : "加入自選"}">${on ? "★" : "☆"}</button>
       ${esc(name)}<span class="code">${c}</span></td>
     <td class="n"><b>${num(close, close < 100 ? 2 : 1)}</b></td>
@@ -616,19 +636,28 @@ function searchResults() {
   if (!q) return "";
   const hit = MKT.stocks.filter(s => s[0].startsWith(q) || s[1].toUpperCase().includes(q))
     .sort((a, b) => (b[0] === q) - (a[0] === q) || a[0].length - b[0].length || a[0].localeCompare(b[0])).slice(0, 30);
-  return hit.length ? `<div class="sect">搜尋結果（點 ☆ 加入自選）</div>` + stockTable(hit) : `<p class="hint">找不到「${esc(Q)}」</p>`;
+  return hit.length ? `<div class="sect">搜尋結果（點 ☆ 加入「${esc(GROUPS[WG].name)}」）</div>` + stockTable(hit) : `<p class="hint">找不到「${esc(Q)}」</p>`;
 }
 function paneWatch() {
   if (!MKT) return mktEmpty();
   const by = Object.fromEntries(MKT.stocks.map(s => [s[0], s]));
-  const mine = WATCH.map(c => by[c]).filter(Boolean);
+  const mine = WATCH().map(c => by[c]).filter(Boolean);
   const names = c => by[c] ? `${c} ${by[c][1]}` : c;
   return mdate() + `<input class="search" id="q" type="search" placeholder="搜尋代號或名稱（如 2330／台積）" value="${esc(Q)}" autocomplete="off">
     <div id="sr">${searchResults()}</div>
-    <div class="sect">我的自選（${mine.length}）</div>
-    ${mine.length ? stockTable(mine) : `<p class="hint">還沒有自選股。用上面的搜尋，或點下面的常見股加入。自選清單存在這支手機（或這台電腦）裡。</p>`}
+    <div class="wbar">${GROUPS.map((g, i) =>
+      `<button data-wg="${i}" class="lnk ${i === WG ? "on" : ""}">${esc(g.name)}（${g.codes.length}）</button>`).join("")}</div>
+    <div class="wbar" style="margin-top:0"><button class="lnk" data-wren>改名「${esc(GROUPS[WG].name)}」</button>
+      ${mine.length > 1 || WEDIT ? `<button class="lnk ${WEDIT ? "on" : ""}" data-wedit>${WEDIT ? "完成" : "調整順序"}</button>` : ""}</div>
+    ${!mine.length ? `<p class="hint">這個群組還沒有股票。用上面的搜尋，或點下面的常見股加入。自選清單存在這支手機（或這台電腦）裡。</p>`
+      : WEDIT ? `<div class="card"><ul class="olist">${mine.map((s, i) => `<li>
+          <span class="nm2">${esc(s[1])}<span class="code">${s[0]}</span></span>
+          <button data-mv="${i}" data-d="-1" ${i ? "" : "disabled"} aria-label="上移">↑</button>
+          <button data-mv="${i}" data-d="1" ${i < mine.length - 1 ? "" : "disabled"} aria-label="下移">↓</button>
+          <button class="rm" data-star="${s[0]}" aria-label="移出群組">✕</button></li>`).join("")}</ul></div>`
+      : stockTable(mine)}
     <div class="sect">常見股</div>
-    <div class="chips">${COMMON.filter(c => by[c] && !WATCH.includes(c)).map(c => `<button data-add="${c}">＋ ${esc(names(c))}</button>`).join("")}</div>
+    <div class="chips">${COMMON.filter(c => by[c] && !WATCH().includes(c)).map(c => `<button data-add="${c}">＋ ${esc(names(c))}</button>`).join("")}</div>
     <p class="hint">張數＝買賣超張數；5 日＝${md(MKT.inst_days[0])}～${md(MKT.inst_days.at(-1))}。
     主動ETF持有＝目前支援的 ${MKT.hold ? MKT.hold.covered.length : 0} 檔主動式 ETF 合計（${MKT.hold ? MKT.hold.issuers.join("、") : ""}）。</p>`;
 }
@@ -737,8 +766,29 @@ document.addEventListener("click", e => {
   const star = e.target.closest("[data-star]"), add = e.target.closest("[data-add]");
   if (star || add) {
     const c = (star || add).dataset.star || add.dataset.add;
-    WATCH = WATCH.includes(c) ? WATCH.filter(x => x !== c) : [...WATCH, c];
-    localStorage.setItem("watch", JSON.stringify(WATCH));
+    const g = GROUPS[WG];
+    g.codes = g.codes.includes(c) ? g.codes.filter(x => x !== c) : [...g.codes, c];
+    saveGroups();
+    const y = scrollY; renderMkt("watch"); scrollTo(0, y);
+    return;
+  }
+  const wg = e.target.closest("[data-wg]");
+  if (wg) { WG = +wg.dataset.wg; WEDIT = false; saveGroups(); return renderMkt("watch"); }
+  if (e.target.closest("[data-wren]")) {
+    const n = prompt("群組名稱", GROUPS[WG].name);
+    if (n != null && n.trim()) { GROUPS[WG].name = n.trim().slice(0, 12); saveGroups(); renderMkt("watch"); }
+    return;
+  }
+  if (e.target.closest("[data-wedit]")) { WEDIT = !WEDIT; return renderMkt("watch"); }
+  const mv = e.target.closest("[data-mv]");
+  if (mv) {
+    /* 依畫面上的順序搬動（畫面只列出有資料的代號），再寫回群組 */
+    const by = new Set(MKT.stocks.map(s => s[0]));
+    const shown = WATCH().filter(c => by.has(c)), i = +mv.dataset.mv, j = i + +mv.dataset.d;
+    if (j < 0 || j >= shown.length) return;
+    [shown[i], shown[j]] = [shown[j], shown[i]];
+    GROUPS[WG].codes = [...shown, ...WATCH().filter(c => !by.has(c))];
+    saveGroups();
     const y = scrollY; renderMkt("watch"); scrollTo(0, y);
     return;
   }
