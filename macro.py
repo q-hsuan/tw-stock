@@ -2,7 +2,8 @@
 美股總經風險：輸出 site/data/macro.json（只保留最新一天＋近 30 天壓力分數走勢）。
 
 資料來源：
-- FRED（美國聖路易聯準銀行公開資料）：2 年殖利率、10 年實質利率、高收益債利差、初領失業金
+- 美國財政部：2 年殖利率、10 年實質利率
+- FRED（美國聖路易聯準銀行公開資料）：高收益債利差、初領失業金（雲端連不上時沿用上次資料）
 - Yahoo Finance：10 年殖利率、3 個月國庫券、美元指數、MOVE、VIX、VXN、VIX3M、原油、汽油、熱燃油、銅、金、
   標普 500、那斯達克 100、費半、RSP、SPY、台幣
 
@@ -25,9 +26,9 @@ from engine import CACHE, DATA_DIR, HEADERS, TPE
 GROUPS = [
     ("rates", "利率與信用", 0.30, [
         ("y10", "10 年殖利率", "yf", "^TNX", 1, 2, "%"),
-        ("y2", "2 年殖利率", "fred", "DGS2", 1, 2, "%"),
+        ("y2", "2 年殖利率", "ust", "daily_treasury_yield_curve|2 Yr", 1, 2, "%"),
         ("b3m", "3 個月國庫券", "yf", "^IRX", 1, 2, "%"),
-        ("real10", "10 年實質利率", "fred", "DFII10", 1, 2, "%"),
+        ("real10", "10 年實質利率", "ust", "daily_treasury_real_yield_curve|10 YR", 1, 2, "%"),
         ("hy", "高收益債利差", "fred", "BAMLH0A0HYM2", 1, 2, "%"),
         ("dxy", "美元指數", "yf", "DX-Y.NYB", 1, 2, ""),
         ("move", "MOVE", "yf", "^MOVE", 1, 2, ""),
@@ -83,6 +84,27 @@ def fred(sid, warnings):
     s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
     s.index = pd.to_datetime(df.iloc[:, 0])
     return s.dropna()
+
+
+def treasury(spec):
+    """美國財政部每日殖利率（FRED 的 DGS2、DFII10 也是來自這裡，而且財政部當天就公布）。去年的檔案存起來不重抓。"""
+    typ, col = spec.split("|")
+    frames = []
+    for yr in (date.today().year - 1, date.today().year):
+        path = CACHE / f"ust_{typ}_{yr}.csv"
+        if yr < date.today().year and path.exists():
+            txt = path.read_text(encoding="utf-8")
+        else:
+            r = requests.get("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+                             f"{yr}/all?type={typ}&field_tdr_date_value={yr}&page&_format=csv", headers=HEADERS, timeout=60)
+            r.raise_for_status()
+            txt = r.text
+            if yr < date.today().year:
+                CACHE.mkdir(exist_ok=True)
+                path.write_text(txt, encoding="utf-8")
+        df = pd.read_csv(io.StringIO(txt))
+        frames.append(pd.Series(pd.to_numeric(df[col], errors="coerce").values, index=pd.to_datetime(df["Date"], format="%m/%d/%Y")))
+    return pd.concat(frames).sort_index().dropna()
 
 
 def wti_contracts(today):
@@ -173,6 +195,11 @@ def build(progress=print):
         for k, _, src, sid, *_ in items:
             if src == "yf":
                 S[k] = y(sid)
+            elif src == "ust":
+                progress(f"美股總經：財政部 {sid}…")
+                v = safe(f"財政部 {sid}", lambda sid=sid: treasury(sid))
+                if v is not None:
+                    S[k] = v[v.index <= us_day]
             elif src == "fred":
                 progress(f"美股總經：FRED {sid}…")
                 v = safe(f"FRED {sid}", lambda sid=sid: fred(sid, warnings))

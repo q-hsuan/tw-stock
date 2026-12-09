@@ -697,7 +697,7 @@ function paneMacro() {
   }).join("");
   const dash = `<div class="sect">儀表板</div><div class="card tbl"><table><thead><tr><th style="text-align:left">指標</th><th>最新</th><th>日變動</th>
     <th>百分位</th><th>z</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="hint">z＝與過去一年平均差幾個標準差；百分位＝過去一年有多少比例低於現在（1 年）。名稱下方有日期的＝資料晚一天（FRED 隔天才公布）。</p>`;
+    <p class="hint">z＝與過去一年平均差幾個標準差；百分位＝過去一年有多少比例低於現在（1 年）。名稱下方有日期的＝資料晚一天（FRED 的高收益債利差、初領失業金較晚公布）。</p>`;
   const [nw, nn, ok] = m.ai_count;
   const ai = box("AI 資本支出風險監測", `${nw} 警戒・${nn} 注意・${ok} 正常 → ${esc(m.ai_verdict)}`, `<ul class="mlist">${m.ai.map(a =>
       `<li><b>${esc(a.name)}</b> <span class="lv lv${a.lv}">${LV[a.lv]}${a.tag ? `（${esc(a.tag)}）` : ""}</span>${a.date < m.us_date ? `<span class="code">${md(a.date)}</span>` : ""}
@@ -716,7 +716,7 @@ function paneMacro() {
     ${dash}
     <div class="sect">股市位置</div>${pos}
     <div class="cols c2" style="margin-top:10px">${lines}${checks}</div>
-    <p class="note">資料來源：FRED（2 年殖利率、10 年實質利率、高收益債利差、初領失業金）、Yahoo Finance（其餘）。
+    <p class="note">資料來源：美國財政部（2 年殖利率、10 年實質利率）、FRED（高收益債利差、初領失業金）、Yahoo Finance（其餘）。
     壓力分數＝各指標 1 年 z 值依面向平均後換算（50＋10×z），再依權重加權；銅金比越高代表景氣越好，所以反向計分。
     <b>這些是觀察用的數字，不構成投資建議。</b></p>
     ${m.warnings?.length ? `<div class="warn">⚠ ${m.warnings.map(esc).join("<br>⚠ ")}</div>` : ""}`;
