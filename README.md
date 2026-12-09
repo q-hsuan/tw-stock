@@ -3,7 +3,7 @@
 手機好讀、可以往回看歷史的台股盤後監視沙盤（投資晴雨表）。
 網址：https://q-hsuan.github.io/tw-stock/
 
-資料自動從證交所、櫃買中心、期交所、Yahoo Finance 抓取並計算。
+資料自動從證交所、櫃買中心、期交所、FRED、Yahoo Finance 抓取並計算。
 
 ## 檔案
 
@@ -11,6 +11,7 @@
 |---|---|
 | `engine.py` | 抓資料＋算指標，輸出 `site/data/<日期>.json` |
 | `market.py` | 個股、主動式 ETF、法人排行，輸出 `site/data/market.json`（只留最新一天） |
+| `macro.py` | 美股總經風險（FRED＋Yahoo）：儀表板、壓力分數、AI 監測，輸出 `site/data/macro.json` |
 | `holdings.py` | 主動式 ETF 每日持股（目前支援統一、復華、群益），算加碼／減碼與持股排名 |
 | `config.json` | 門檻與參數（費半前低、櫃買箱底、類比價位、權值股名單…） |
 | `backfill.py` | 補算歷史日期：`python backfill.py 2026-10-07` |

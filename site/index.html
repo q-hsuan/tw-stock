@@ -133,6 +133,19 @@
     .kv .v { padding-top: 0; }
   }
 
+  /* ---------- 總經風險 ---------- */
+  .mscore { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 10px 12px 4px; }
+  .mscore b { font-size: calc(34px * var(--fs)); font-variant-numeric: tabular-nums; }
+  .mscore .bd { font-size: calc(15px * var(--fs)); font-weight: 700; }
+  .lv { display: inline-block; border-radius: 999px; padding: 0 8px; font-size: calc(12px * var(--fs)); font-weight: 700; white-space: nowrap; }
+  .lv0 { background: var(--head); color: var(--muted); }
+  .lv1 { background: var(--amber-bg); color: var(--amber-fg); border: 1px solid var(--amber-line); }
+  .lv2 { background: rgba(208,59,59,.14); color: #d03b3b; }
+  tr.grp td { background: var(--head); color: var(--muted); font-weight: 700; font-size: calc(12.5px * var(--fs)); }
+  td.hot { font-weight: 700; color: var(--amber-fg); }
+  .mlist { margin: 0; padding: 4px 12px 10px 28px; font-size: calc(14px * var(--fs)); line-height: 1.6; }
+  .mlist .rule { display: block; color: var(--faint); font-size: calc(12px * var(--fs)); }
+
   /* ---------- 權值股 ---------- */
   .tbl { overflow: auto; -webkit-overflow-scrolling: touch; max-height: calc(100vh - 150px); }
   table { width: 100%; border-collapse: collapse; font-size: calc(13.5px * var(--fs)); }
@@ -238,9 +251,10 @@ const tone = x => x == null || x === 0 ? "" : x > 0 ? "up" : "down";
 const md = iso => iso ? iso.slice(5).replace("-", "/") : "—";
 const minus = s => String(s ?? "—").replace(/(^|[\s（()）｜／，:：<≥≤>])-(?=\d)/g, "$1−");
 
-const TABS = [["ov", "總覽"], ["july", "七月對照"], ["chips", "籌碼・技術"], ["us", "美股"], ["w", "權值股"], ["trend", "歷史趨勢"],
+const TABS = [["ov", "總覽"], ["july", "七月對照"], ["chips", "籌碼・技術"], ["us", "美股"], ["macro", "總經風險"], ["w", "權值股"], ["trend", "歷史趨勢"],
               ["etf", "主動 ETF"], ["rank", "法人排行"], ["watch", "自選"]];
 const MKT_TABS = ["etf", "rank", "watch"];  // 這幾頁用 market.json（最新一天），不隨上方日期切換
+let MACRO = null, macroErr = false;           // 總經風險用 macro.json（最新一天）
 let INDEX = [], CUR = null, DATA = null, wSort = { k: "from_peak", asc: true };
 let TAB = localStorage.getItem("tab") || "ov";
 const FS = [0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
@@ -651,6 +665,72 @@ function paneWatch() {
     <p class="hint">張數＝買賣超張數；5 日＝${md(MKT.inst_days[0])}～${md(MKT.inst_days.at(-1))}。
     主動ETF持有＝目前支援的 ${MKT.hold ? MKT.hold.covered.length : 0} 檔主動式 ETF 合計（${MKT.hold ? MKT.hold.issuers.join("、") : ""}）。</p>`;
 }
+/* ---------- 總經風險（macro.json） ---------- */
+const LV = ["正常", "注意", "警戒"];
+function paneMacro() {
+  const m = MACRO;
+  if (!m) return `<div class="empty">${macroErr ? "總經資料還沒產生，下次更新後就會出現" : "載入中…"}</div>`;
+  const sc = m.score, f = (x, d = 1) => x == null ? "—" : x.toFixed(d);
+  const dd = sc.prev == null || sc.total == null ? "" : sc.total - sc.prev;
+  const tiles = sc.groups.map(g => `<div class="tile"><div class="k">${esc(g.name)} ${Math.round(g.weight * 100)}%</div>
+      <div class="v">${f(g.score)}</div><div class="d">${g.n < g.of ? `${g.n}/${g.of} 項` : band(g.score)}</div></div>`).join("");
+  const tr = m.trend, xl = tr.map(t => md(t.d));
+  const chart = lineChart({ series: [{ name: "總分", color: "var(--series-1)", data: tr.map(t => t.total) }],
+    xLabels: xl, yFmt: (v, a) => a ? Math.round(v) : v.toFixed(1), height: 170, width: colW(2) });
+  const scoreBox = box("壓力總分", `美東 ${md(m.us_date)} 收盤`, `<div class="mscore"><b>${f(sc.total)}</b>
+      <span class="bd">${esc(sc.band)}</span>${dd === "" ? "" : `<span>${paint("較前一日 " + minus((dd >= 0 ? "+" : "") + dd.toFixed(1)))}</span>`}</div>
+    <div class="tiles" style="padding:6px 12px 10px;grid-template-columns:repeat(2,1fr)">${tiles}</div>
+    <p class="hint" style="margin:0 12px 10px">0～100，50＝過去一年平均水準；40 以下低壓、40～60 中性、60～75 偏高、75 以上高壓。${esc(sc.note)}。</p>`);
+  const trendBox = box("近 30 個交易日總分", "", chart);
+  const abn = box("異常訊號", "z 值絕對值大於 2", (m.abnormal.length ? `<ul class="mlist">${m.abnormal.map(a =>
+      `<li><b>${esc(a.name)} ${num(a.v, a.dec)}${esc(a.unit)}</b>，z ${minus(a.z.toFixed(2))}${a.date < m.us_date ? `（${md(a.date)}）` : ""}</li>`).join("")}</ul>`
+      : `<p class="hint" style="margin:8px 12px">目前沒有</p>`) +
+    (m.near.length ? `<p class="hint" style="margin:-4px 12px 10px">接近異常（z 1.7～2）：${m.near.map(n => `${esc(n.name)} ${minus(n.z.toFixed(2))}`).join("、")}</p>` : ""));
+  let g0 = "";
+  const rows = m.rows.map(r => {
+    const head = r.g !== g0 ? `<tr class="grp"><td colspan="5">${esc(r.g)}</td></tr>` : ""; g0 = r.g;
+    if (r.v == null) return head + `<tr><td>${esc(r.name)}</td><td class="n flat" colspan="4">累積資料中</td></tr>`;
+    const hot = r.z != null && Math.abs(r.z) > 2;
+    return head + `<tr><td class="nm">${esc(r.name)}${r.lag ? `<span class="sub">${md(r.date)} 資料</span>` : ""}</td>
+      <td class="n"><b>${num(r.v, r.dec)}${esc(r.unit)}</b></td><td class="n ${tone(r.chg)}">${num(r.chg, r.dec, true)}</td>
+      <td class="n">${r.pct == null ? "—" : Math.round(r.pct) + "%"}</td><td class="n ${hot ? "hot" : ""}">${r.z == null ? "—" : minus(r.z.toFixed(2))}</td></tr>`;
+  }).join("");
+  const dash = `<div class="sect">儀表板</div><div class="card tbl"><table><thead><tr><th style="text-align:left">指標</th><th>最新</th><th>日變動</th>
+    <th>百分位</th><th>z</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="hint">z＝與過去一年平均差幾個標準差；百分位＝過去一年有多少比例低於現在（1 年）。名稱下方有日期的＝資料晚一天（FRED 隔天才公布）。</p>`;
+  const [nw, nn, ok] = m.ai_count;
+  const ai = box("AI 資本支出風險監測", `${nw} 警戒・${nn} 注意・${ok} 正常 → ${esc(m.ai_verdict)}`, `<ul class="mlist">${m.ai.map(a =>
+      `<li><b>${esc(a.name)}</b> <span class="lv lv${a.lv}">${LV[a.lv]}${a.tag ? `（${esc(a.tag)}）` : ""}</span>${a.date < m.us_date ? `<span class="code">${md(a.date)}</span>` : ""}
+       <br>${paint(minus(esc(a.now)))}<span class="rule">${esc(minus(a.rule))}</span></li>`).join("")}</ul>
+    <p class="hint" style="margin:0 12px 10px">4 項全部正常＝仍屬估值修正；2 項以上注意或任 1 項警戒＝疑慮擴散。</p>`);
+  const pos = `<div class="card tbl"><table><thead><tr><th style="text-align:left">指數</th><th>收盤</th><th>今日</th><th>距 200 日線</th>
+    <th>距 50 日線</th><th>距 1 年高點</th></tr></thead><tbody>${m.pos.map(p => `<tr><td>${esc(p.name)}</td><td class="n"><b>${num(p.v, 2)}</b></td>
+      <td class="n ${tone(p.chg)}">${pct(p.chg, 2)}</td><td class="n ${tone(p.vs200)}">${pct(p.vs200)}</td>
+      <td class="n ${tone(p.vs50)}">${pct(p.vs50)}</td><td class="n ${tone(p.dd)}">${pct(p.dd)}</td></tr>`).join("")}</tbody></table></div>`;
+  const lines = box("標普 500 關鍵價位", "", kv(m.lines.map(l => [l.name, `${num(l.v)}${l.note ? `（${l.note}）` : ""}｜目前${l.gap >= 0 ? "高" : "低"}於 ${Math.abs(l.gap).toFixed(1)}%`])));
+  const checks = box("觸發條件檢查", "客觀比對，不含部位建議", `<ul class="mlist">${m.checks.map(c =>
+      `<li><span class="lv ${c.hit ? "lv2" : "lv0"}">${c.hit ? "成立" : "未成立"}</span> ${esc(c.name)}<span class="rule">目前 ${esc(minus(c.now))}</span></li>`).join("")}</ul>`);
+  return `<p class="mdate">美東 ${md(m.us_date)} 收盤・更新於 ${md(m.generated_at.slice(0, 10))} ${m.generated_at.slice(11)}・這一頁固定顯示最新一天</p>
+    <div class="cols c2">${scoreBox}${trendBox}</div>
+    <div class="cols c2" style="margin-top:10px">${abn}${ai}</div>
+    ${dash}
+    <div class="sect">股市位置</div>${pos}
+    <div class="cols c2" style="margin-top:10px">${lines}${checks}</div>
+    <p class="note">資料來源：FRED（2 年殖利率、10 年實質利率、高收益債利差、初領失業金）、Yahoo Finance（其餘）。
+    壓力分數＝各指標 1 年 z 值依面向平均後換算（50＋10×z），再依權重加權；銅金比越高代表景氣越好，所以反向計分。
+    <b>這些是觀察用的數字，不構成投資建議。</b></p>
+    ${m.warnings?.length ? `<div class="warn">⚠ ${m.warnings.map(esc).join("<br>⚠ ")}</div>` : ""}`;
+}
+const band = x => x == null ? "—" : x < 40 ? "低壓" : x < 60 ? "中性" : x < 75 ? "偏高" : "高壓";
+async function loadMacro() {
+  try {
+    const r = await fetch("data/macro.json", { cache: "no-cache" });
+    if (!r.ok) throw 0;
+    MACRO = await r.json();
+  } catch (e) { macroErr = true; }
+  const el = document.querySelector('.pane[data-p="macro"]');
+  if (el) el.innerHTML = paneMacro();
+}
 const mktEmpty = () => `<div class="empty">${mktErr ? "個股與 ETF 資料還沒產生，下次更新後就會出現" : "載入中…"}</div>`;
 function renderMkt(k) {
   const el = document.querySelector(`.pane[data-p="${k}"]`);
@@ -676,6 +756,7 @@ function render(d) {
       <p class="note">美元台幣＝期交所每日美元／新台幣參考匯率；漲跌家數與自高點個股＝上市＋上櫃全部證券（含 ETF，不含權證）；前 100 大＝高點日上市成交值前 100 名；
       ADR 溢價＝TSM×匯率÷5 對台積電收盤。</p>`,
     us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}</div>`,
+    macro: paneMacro(),
     w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,
     trend: paneTrend(),
     etf: paneEtf(), rank: paneRank(), watch: paneWatch(),
@@ -853,6 +934,7 @@ addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => {
 (async () => {
   setTab(TAB);
   loadMkt();
+  loadMacro();
   try {
     INDEX = await (await fetch("data/index.json", { cache: "no-cache" })).json();
   } catch (e) {
