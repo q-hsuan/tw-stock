@@ -16,9 +16,10 @@ import math
 from datetime import date, datetime, timedelta
 
 import pandas as pd
+import requests
 import yfinance as yf
 
-from engine import CACHE, DATA_DIR, TPE, _get
+from engine import CACHE, DATA_DIR, HEADERS, TPE
 
 # 代號, 名稱, 來源, 序列 id, 壓力方向, 小數位, 單位
 GROUPS = [
@@ -56,8 +57,28 @@ YF = ["^TNX", "^IRX", "DX-Y.NYB", "^MOVE", "^VIX", "^VXN", "^VIX3M", "CL=F", "BZ
 MONTHS = "FGHJKMNQUVXZ"
 
 
-def fred(sid):
-    txt = _get("fred", f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}", as_text=True)
+def fred(sid, warnings):
+    """FRED 只抓近 3 年（檔案小、比較不會逾時）；成功就存一份，失敗時沿用上次的（雲端主機偶爾連不上 FRED）。"""
+    path = CACHE / f"fred_{sid}.csv"
+    start = (date.today() - timedelta(days=3 * 366)).isoformat()
+    txt = None
+    for t in (40, 90):
+        try:
+            r = requests.get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={start}",
+                             headers=HEADERS, timeout=t)
+            r.raise_for_status()
+            txt = r.text
+            break
+        except Exception as e:
+            err = e
+    if txt and "," in txt:
+        CACHE.mkdir(exist_ok=True)
+        path.write_text(txt, encoding="utf-8")
+    elif path.exists():
+        txt = path.read_text(encoding="utf-8")
+        warnings.append(f"FRED {sid} 連不上（{type(err).__name__}），沿用上次抓到的資料")
+    else:
+        raise err
     df = pd.read_csv(io.StringIO(txt))
     s = pd.to_numeric(df.iloc[:, 1], errors="coerce")
     s.index = pd.to_datetime(df.iloc[:, 0])
@@ -154,7 +175,7 @@ def build(progress=print):
                 S[k] = y(sid)
             elif src == "fred":
                 progress(f"美股總經：FRED {sid}…")
-                v = safe(f"FRED {sid}", lambda sid=sid: fred(sid))
+                v = safe(f"FRED {sid}", lambda sid=sid: fred(sid, warnings))
                 if v is not None:
                     v = v[v.index <= us_day]
                     S[k] = v / 1e4 if sid == "ICSA" else v
