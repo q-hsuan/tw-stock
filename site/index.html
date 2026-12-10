@@ -283,7 +283,10 @@ const maArrow = html => html.replace(/（([+−])(\d[\d,]*)）/g, (_, sg, v) =>
     : `（<span class="ar ${sg === "+" ? "up" : "down"}">${sg === "+" ? "▲" : "▼"} ${v}</span>）`);
 const fmtV = (k, v) => k === "加權均線" ? maArrow(val(v)) : IDX.includes(k) ? arrow(val(v)) : val(v);
 const val = v => minus(v).split("｜").map(esc).map(s => `<span>${s}</span>`).join('<span class="sep">｜</span>');
-const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${paint(fmtV(k, v))}</div>`).join("")}</div>`;
+/* 均線斜率：↗ +0.5% 整個上色（↗ 紅、↘ 綠、→ 灰） */
+const slopeTag = html => html.replace(/ ([↗↘→]) ([+−]?\d+(?:\.\d+)?%)/g, (_, a, v) =>
+  ` <span class="${a === "↗" ? "up" : a === "↘" ? "down" : "flat"}" title="均線斜率（5 日）">${a}&nbsp;${v}</span>`);
+const kv = rows => `<div class="kv">${rows.map(([k, v]) => `<div class="k">${esc(k)}</div><div class="v">${paint(slopeTag(fmtV(k, v)))}</div>`).join("")}</div>`;
 const box = (title, sub, body) => `<div class="card"><h4>${title}${sub ? `<small>${sub}</small>` : ""}</h4>${body}</div>`;
 
 /* ---------- 總覽 ---------- */
@@ -754,8 +757,9 @@ function render(d) {
     july: paneJuly(d),
     chips: `<div class="cols c2">${box("籌碼", "", kv(d.chips))}${box("技術與寬度", "", kv(d.tech))}</div>
       <p class="note">美元台幣＝期交所每日美元／新台幣參考匯率；漲跌家數與自高點個股＝上市＋上櫃全部證券（含 ETF，不含權證）；前 100 大＝高點日上市成交值前 100 名；
-      ADR 溢價＝TSM×匯率÷5 對台積電收盤。</p>`,
-    us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}</div>`,
+      ADR 溢價＝TSM×匯率÷5 對台積電收盤；均線括號內＝和前一日比，↗／→／↘＝斜率（均線和 5 個交易日前比，±0.2% 內算走平）。</p>`,
+    us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}</div>
+      <p class="note">均線旁 ↗／→／↘＝斜率（均線和 5 個交易日前比，±0.2% 內算走平）。</p>`,
     macro: paneMacro(),
     w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,
     trend: paneTrend(),

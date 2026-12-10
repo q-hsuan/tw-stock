@@ -248,6 +248,26 @@ def ma(series, n):
     return series.iloc[-n:].mean() if len(series) >= n else None
 
 
+SLOPE_DAYS = 5      # 均線斜率＝均線和 5 個交易日前比的漲跌幅
+SLOPE_FLAT = 0.2    # 5 日變化在 ±0.2% 內算走平
+
+
+def slope(series, n, k=SLOPE_DAYS):
+    """均線斜率(%)：今天的 MAn 對 k 個交易日前的 MAn。"""
+    if series is None or len(series) < n + k:
+        return None
+    return pct(series.iloc[-n:].mean(), series.iloc[-n - k:-k].mean())
+
+
+def sl(series, n):
+    """均線旁的趨勢標記：↗ +0.8%／→ +0.1%／↘ -1.8%"""
+    x = slope(series, n)
+    if x is None:
+        return ""
+    arrow = "↗" if x >= SLOPE_FLAT else "↘" if x <= -SLOPE_FLAT else "→"
+    return f" {arrow} {f_pct(x)}"
+
+
 def streak(values, positive):
     n = 0
     for v in reversed(values):
@@ -312,7 +332,7 @@ def build(progress=None, as_of=None):
 
     def ma_txt(n, v):
         d = v - ma_prev[n] if v is not None and ma_prev[n] is not None else None
-        return f"MA{n} {f_num(v)}（{f_num(d, sign=True)}）"
+        return f"MA{n} {f_num(v)}（{f_num(d, sign=True)}）{sl(close, n)}"
     turnover = idx["value"].iloc[-1]
     turnover_avg20 = idx["value"].iloc[-21:-1].mean()
 
@@ -581,10 +601,10 @@ def build(progress=None, as_of=None):
                    if br_today else "—")
     box = cfg["otc_box_bottom"]
     if otc_last is not None and otc_ma200 is not None and otc_last < box and otc_last < otc_ma200:
-        otc_levels_txt = f"已破箱底 {box} 與 MA200 {f_num(otc_ma200, 1)}"
+        otc_levels_txt = f"已破箱底 {box} 與 MA200 {f_num(otc_ma200, 1)}{sl(otc, 200)}"
     else:
         otc_levels_txt = (f"{'已破' if otc_last is not None and otc_last < box else '守住'}箱底 {box}｜"
-                          f"MA200 {f_num(otc_ma200, 1)}")
+                          f"MA200 {f_num(otc_ma200, 1)}{sl(otc, 200)}")
     nxt = [lv for lv in cfg.get("otc_next_supports", []) if otc_last is None or otc_last >= lv["value"]]
     brk = [lv for lv in cfg.get("otc_next_supports", []) if otc_last is not None and otc_last < lv["value"]]
     if brk:
@@ -594,17 +614,17 @@ def build(progress=None, as_of=None):
     tech = [
         ["加權均線", "｜".join(ma_txt(n, v) for n, v in ((20, ma20), (60, ma60), (100, ma100), (200, ma200)))],
         ["成交值", f"{f_num(yi(turnover))} 億（前 20 日均 {f_num(yi(turnover_avg20))}）"],
-        ["櫃買", f"{f_num(otc_last, 2)}（{f_pct(otc_chg, 2)}）｜MA100 {f_num(otc_ma100, 1)}｜" + otc_levels_txt],
+        ["櫃買", f"{f_num(otc_last, 2)}（{f_pct(otc_chg, 2)}）｜MA100 {f_num(otc_ma100, 1)}{sl(otc, 100)}｜" + otc_levels_txt],
         ["今日漲跌家數", breadth_txt],
         ["自高點個股", f"中位 {f_pct(med_all)}｜前 100 大 {f_pct(med_top)}｜其餘 {f_pct(med_rest)}"],
-        ["台積電", f"{f_num(tsmc_last)}｜MA100 {f_num(tsmc_ma100)}｜ADR 溢價 {f_pct(adr_prem, sign=False)}"],
+        ["台積電", f"{f_num(tsmc_last)}｜MA100 {f_num(tsmc_ma100)}{sl(tsmc, 100)}｜ADR 溢價 {f_pct(adr_prem, sign=False)}"],
     ]
     vix5 = vix.iloc[-1] - vix.iloc[-6] if vix is not None and len(vix) > 5 else None
     tnx5 = (tnx.iloc[-1] - tnx.iloc[-6]) * 100 if tnx is not None and len(tnx) > 5 else None
     hyg20 = pct(hyg.iloc[-1], hyg.iloc[-21]) if hyg is not None and len(hyg) > 20 else None
     usrows = [
-        ["費半", f"{f_num(sox_last)}（{f_pct(d1(sox), 2)}）｜連跌 {sox_down}｜距高 {f_pct(from_high(sox))}｜MA50 {f_num(sox_ma50)}｜MA200 {f_num(sox_ma200)}"],
-        ["那指 100", f"{f_num(ndx_last)}（{f_pct(d1(ndx), 2)}）｜MA50 {f_num(ndx_ma50)}｜MA100 {f_num(ndx_ma100)}"],
+        ["費半", f"{f_num(sox_last)}（{f_pct(d1(sox), 2)}）｜連跌 {sox_down}｜距高 {f_pct(from_high(sox))}｜MA50 {f_num(sox_ma50)}{sl(sox, 50)}｜MA200 {f_num(sox_ma200)}{sl(sox, 200)}"],
+        ["那指 100", f"{f_num(ndx_last)}（{f_pct(d1(ndx), 2)}）｜MA50 {f_num(ndx_ma50)}{sl(ndx, 50)}｜MA100 {f_num(ndx_ma100)}{sl(ndx, 100)}"],
         ["標普／輝達", f"標普距高 {f_pct(from_high(U.get('^GSPC')))}｜輝達距高 {f_pct(from_high(U.get('NVDA')))}"],
         ["VIX／10 年債", f"{f_num(last_of(vix), 1)}（5 日 {f_num(vix5, 1, sign=True)}）｜{f_num(last_of(tnx), 2)}%（5 日 {f_num(tnx5, 0, sign=True)}bp）"],
         ["HYG 20 日／美元／布蘭特", f"{f_pct(hyg20, 2)}｜{f_num(last_of(U.get('DX-Y.NYB')), 2)}｜{f_num(last_of(U.get('BZ=F')), 1)}"],
