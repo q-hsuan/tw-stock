@@ -278,10 +278,10 @@ const paint = html => html.replace(/(^|[\s（(｜、>])([+−])(\d[\d,]*(?:\.\d+
   `${pre}<span class="${+v.replace(/,/g, "") === 0 ? "flat" : sg === "+" ? "up" : "down"}">${sg}${v}${u}</span>`);
 const IDX = ["櫃買", "費半", "那指 100"];
 /* 均線與前一日比：（+23）→（▲23），往上彎紅、往下彎綠 */
-const maArrow = html => html.replace(/（([+−])(\d[\d,]*)）/g, (_, sg, v) =>
+const maArrow = html => html.replace(/（([+−]?)(\d[\d,]*(?:\.\d+)?)）/g, (_, sg, v) =>
   +v.replace(/,/g, "") === 0 ? `（<span class="ar flat">0</span>）`
     : `（<span class="ar ${sg === "+" ? "up" : "down"}">${sg === "+" ? "▲" : "▼"} ${v}</span>）`);
-const fmtV = (k, v) => k === "加權均線" ? maArrow(val(v)) : IDX.includes(k) ? arrow(val(v)) : val(v);
+const fmtV = (k, v) => ["加權均線", "台積電"].includes(k) ? maArrow(val(v)) : IDX.includes(k) ? maArrow(arrow(val(v))) : val(v);
 const val = v => minus(v).split("｜").map(esc).map(s => `<span>${s}</span>`).join('<span class="sep">｜</span>');
 /* 均線斜率：↗ +0.5% 整個上色（↗ 紅、↘ 綠、→ 灰） */
 const slopeTag = html => html.replace(/ ([↗↘→]) ([+−]?\d+(?:\.\d+)?%)/g, (_, a, v) =>
@@ -759,7 +759,7 @@ function render(d) {
       <p class="note">美元台幣＝期交所每日美元／新台幣參考匯率；漲跌家數與自高點個股＝上市＋上櫃全部證券（含 ETF，不含權證）；前 100 大＝高點日上市成交值前 100 名；
       ADR 溢價＝TSM×匯率÷5 對台積電收盤；均線括號內＝和前一日比，↗／→／↘＝斜率（均線和 5 個交易日前比，±0.2% 內算走平）。</p>`,
     us: `<div class="cols c2">${box("美股與金融", md(d.us_date) + " 收盤", kv(d.us))}</div>
-      <p class="note">均線旁 ↗／→／↘＝斜率（均線和 5 個交易日前比，±0.2% 內算走平）。</p>`,
+      <p class="note">均線括號內＝和前一日比（▲ 上升、▼ 下降）；↗／→／↘＝斜率（均線和 5 個交易日前比，±0.2% 內算走平）。</p>`,
     macro: paneMacro(),
     w: `<p class="hint" style="margin:0 2px 8px">還原價；自高點＝自加權高點日；點欄位標題可排序</p><div id="wt">${weights(d.weights)}</div>`,
     trend: paneTrend(),

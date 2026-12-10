@@ -268,6 +268,13 @@ def sl(series, n):
     return f" {arrow} {f_pct(x)}"
 
 
+def ma_d(series, n, d=0):
+    """（均線和前一日比）文字，例如（+23）；d＝小數位。"""
+    if series is None or len(series) < n + 1:
+        return ""
+    return f"（{f_num(ma(series, n) - ma(series.iloc[:-1], n), d, sign=True)}）"
+
+
 def streak(values, positive):
     n = 0
     for v in reversed(values):
@@ -601,10 +608,10 @@ def build(progress=None, as_of=None):
                    if br_today else "—")
     box = cfg["otc_box_bottom"]
     if otc_last is not None and otc_ma200 is not None and otc_last < box and otc_last < otc_ma200:
-        otc_levels_txt = f"已破箱底 {box} 與 MA200 {f_num(otc_ma200, 1)}{sl(otc, 200)}"
+        otc_levels_txt = f"已破箱底 {box} 與 MA200 {f_num(otc_ma200, 1)}{ma_d(otc, 200, 1)}{sl(otc, 200)}"
     else:
         otc_levels_txt = (f"{'已破' if otc_last is not None and otc_last < box else '守住'}箱底 {box}｜"
-                          f"MA200 {f_num(otc_ma200, 1)}{sl(otc, 200)}")
+                          f"MA200 {f_num(otc_ma200, 1)}{ma_d(otc, 200, 1)}{sl(otc, 200)}")
     nxt = [lv for lv in cfg.get("otc_next_supports", []) if otc_last is None or otc_last >= lv["value"]]
     brk = [lv for lv in cfg.get("otc_next_supports", []) if otc_last is not None and otc_last < lv["value"]]
     if brk:
@@ -614,17 +621,17 @@ def build(progress=None, as_of=None):
     tech = [
         ["加權均線", "｜".join(ma_txt(n, v) for n, v in ((20, ma20), (60, ma60), (100, ma100), (200, ma200)))],
         ["成交值", f"{f_num(yi(turnover))} 億（前 20 日均 {f_num(yi(turnover_avg20))}）"],
-        ["櫃買", f"{f_num(otc_last, 2)}（{f_pct(otc_chg, 2)}）｜MA100 {f_num(otc_ma100, 1)}{sl(otc, 100)}｜" + otc_levels_txt],
+        ["櫃買", f"{f_num(otc_last, 2)}（{f_pct(otc_chg, 2)}）｜MA100 {f_num(otc_ma100, 1)}{ma_d(otc, 100, 1)}{sl(otc, 100)}｜" + otc_levels_txt],
         ["今日漲跌家數", breadth_txt],
         ["自高點個股", f"中位 {f_pct(med_all)}｜前 100 大 {f_pct(med_top)}｜其餘 {f_pct(med_rest)}"],
-        ["台積電", f"{f_num(tsmc_last)}｜MA100 {f_num(tsmc_ma100)}{sl(tsmc, 100)}｜ADR 溢價 {f_pct(adr_prem, sign=False)}"],
+        ["台積電", f"{f_num(tsmc_last)}｜MA100 {f_num(tsmc_ma100)}{ma_d(tsmc, 100)}{sl(tsmc, 100)}｜ADR 溢價 {f_pct(adr_prem, sign=False)}"],
     ]
     vix5 = vix.iloc[-1] - vix.iloc[-6] if vix is not None and len(vix) > 5 else None
     tnx5 = (tnx.iloc[-1] - tnx.iloc[-6]) * 100 if tnx is not None and len(tnx) > 5 else None
     hyg20 = pct(hyg.iloc[-1], hyg.iloc[-21]) if hyg is not None and len(hyg) > 20 else None
     usrows = [
-        ["費半", f"{f_num(sox_last)}（{f_pct(d1(sox), 2)}）｜連跌 {sox_down}｜距高 {f_pct(from_high(sox))}｜MA50 {f_num(sox_ma50)}{sl(sox, 50)}｜MA200 {f_num(sox_ma200)}{sl(sox, 200)}"],
-        ["那指 100", f"{f_num(ndx_last)}（{f_pct(d1(ndx), 2)}）｜MA50 {f_num(ndx_ma50)}{sl(ndx, 50)}｜MA100 {f_num(ndx_ma100)}{sl(ndx, 100)}"],
+        ["費半", f"{f_num(sox_last)}（{f_pct(d1(sox), 2)}）｜連跌 {sox_down}｜距高 {f_pct(from_high(sox))}｜MA50 {f_num(sox_ma50)}{ma_d(sox, 50)}{sl(sox, 50)}｜MA200 {f_num(sox_ma200)}{ma_d(sox, 200)}{sl(sox, 200)}"],
+        ["那指 100", f"{f_num(ndx_last)}（{f_pct(d1(ndx), 2)}）｜MA50 {f_num(ndx_ma50)}{ma_d(ndx, 50)}{sl(ndx, 50)}｜MA100 {f_num(ndx_ma100)}{ma_d(ndx, 100)}{sl(ndx, 100)}"],
         ["標普／輝達", f"標普距高 {f_pct(from_high(U.get('^GSPC')))}｜輝達距高 {f_pct(from_high(U.get('NVDA')))}"],
         ["VIX／10 年債", f"{f_num(last_of(vix), 1)}（5 日 {f_num(vix5, 1, sign=True)}）｜{f_num(last_of(tnx), 2)}%（5 日 {f_num(tnx5, 0, sign=True)}bp）"],
         ["HYG 20 日／美元／布蘭特", f"{f_pct(hyg20, 2)}｜{f_num(last_of(U.get('DX-Y.NYB')), 2)}｜{f_num(last_of(U.get('BZ=F')), 1)}"],
