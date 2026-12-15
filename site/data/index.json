@@ -1332,5 +1332,34 @@
    "tsmc": 2050.0,
    "breadth_down_pct": 59.76168652612282
   }
+ },
+ {
+  "date": "2026-12-15",
+  "key": "?",
+  "counts": {
+   "A": [
+    3,
+    6
+   ],
+   "B": [
+    1,
+    4
+   ],
+   "C": [
+    0,
+    4
+   ]
+  },
+  "metrics": {
+   "taiex": 36102.06,
+   "dd": -27.538714899177187,
+   "otc": 280.77,
+   "margin_yi": null,
+   "foreign_yi": -89.76774451,
+   "futures_oi": -93429.0,
+   "sox": null,
+   "tsmc": 2000.0,
+   "breadth_down_pct": null
+  }
  }
 ]
