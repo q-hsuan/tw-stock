@@ -1499,12 +1499,12 @@
    "taiex": 38667.49,
    "dd": -22.38958062162616,
    "otc": 304.01,
-   "margin_yi": null,
+   "margin_yi": 4243.33126,
    "foreign_yi": -158.10879436,
    "futures_oi": -105166.0,
    "sox": 10125.6201171875,
    "tsmc": 2145.0,
-   "breadth_down_pct": null
+   "breadth_down_pct": 54.18835778513961
   }
  }
 ]
