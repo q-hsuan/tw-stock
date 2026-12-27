@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-27 23:31",
+ "generated_at": "2026-12-28 07:15",
  "tw_date": "2026-12-24",
  "us_date": "2026-12-24",
- "data_dates": "加權∕櫃買 12/24｜三大法人 12/24｜融資 12/24｜台指期法人 未公布｜匯率 未公布｜美股 12/24 收盤",
+ "data_dates": "加權∕櫃買 12/24｜三大法人 12/24｜融資 12/24｜台指期法人 12/24｜匯率 12/24｜美股 12/24 收盤",
  "headline": {
   "key": "A",
   "title": "去槓桿延伸啟動",
@@ -12,7 +12,7 @@
     6
    ],
    "B": [
-    1,
+    2,
     4
    ],
    "C": [
@@ -85,8 +85,8 @@
     {
      "name": "ADR 溢價穩住",
      "threshold": "≥ 8%",
-     "current": "—（TSM 12/24）",
-     "lit": false
+     "current": "8.5%（TSM 12/24）",
+     "lit": true
     },
     {
      "name": "台積電守百日線",
@@ -103,7 +103,7 @@
     {
      "name": "外資期貨空單回補",
      "threshold": "淨未平倉 > -80,000",
-     "current": "— 口",
+     "current": "-99,484 口",
      "lit": false
     },
     {
@@ -705,11 +705,11 @@
   ],
   [
    "外資台指期淨 OI",
-   "— 口（今日 —）"
+   "-99,484 口（今日 -881）｜最空 -110,584（12/01）"
   ],
   [
    "美元台幣",
-   "—｜台幣自高點 —"
+   "33.043｜台幣自高點 -3.82%"
   ]
  ],
  "tech": [
@@ -735,7 +735,7 @@
   ],
   [
    "台積電",
-   "2,120｜MA100 2,333（-1） ↘ -0.3%｜ADR 溢價 —"
+   "2,120｜MA100 2,333（-1） ↘ -0.3%｜ADR 溢價 8.5%"
   ]
  ],
  "us": [
@@ -757,7 +757,7 @@
   ],
   [
    "HYG 20 日／美元／布蘭特",
-   "-0.20%｜106.06｜87.9"
+   "-0.20%｜106.06｜90.8"
   ]
  ],
  "weights": [
@@ -922,17 +922,14 @@
    "foreign5": 12350.104
   }
  ],
- "warnings": [
-  "台指期法人 抓取失敗：HTTPError 403 Client Error: Forbidden for url: https://www.taifex.com.tw/cht/3/futContractsDateDown",
-  "美元台幣 抓取失敗：HTTPError 403 Client Error: Forbidden for url: https://www.taifex.com.tw/cht/3/dailyFXRateDown"
- ],
+ "warnings": [],
  "metrics": {
   "taiex": 38040.02,
   "dd": -23.648990266455662,
   "otc": 290.22,
   "margin_yi": 4203.9539,
   "foreign_yi": 252.9985937,
-  "futures_oi": null,
+  "futures_oi": -99484.0,
   "sox": 9743.25,
   "tsmc": 2120.0,
   "breadth_down_pct": 32.78223901747756
